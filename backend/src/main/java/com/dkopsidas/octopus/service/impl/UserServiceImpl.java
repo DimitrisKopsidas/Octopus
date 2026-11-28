@@ -23,9 +23,11 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -217,11 +219,22 @@ public class UserServiceImpl implements UserService {
         ));
     }
 
+    private void checkCanManage(UUID actorId, User target, UserRole newRole) {
+        boolean actorIsSuperAdmin = actorId != null
+                && userRepository.findById(actorId).map(User::isSuperAdmin).orElse(false);
+        boolean touchesAdmin = target.getRole() == UserRole.ADMIN || newRole == UserRole.ADMIN;
+        if (target.isSuperAdmin() || (touchesAdmin && !actorIsSuperAdmin)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not allowed to manage this user");
+        }
+    }
+
     @Override
     @Transactional
     public UserResponseDto updateUserRole(UUID userId, UserRole role, UUID actorId, String actorUsername) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new UserNotFoundException(userId));
+
+        checkCanManage(actorId, user, role);
 
         UserRole oldRole = user.getRole();
         user.setRole(role);
@@ -244,6 +257,7 @@ public class UserServiceImpl implements UserService {
     public UserResponseDto toggleUserStatus(UUID userId, Boolean active, UUID actorId, String actorUsername) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new UserNotFoundException(userId));
+        checkCanManage(actorId, user, null);
 
         user.setActive(active);
         User saved = userRepository.save(user);
