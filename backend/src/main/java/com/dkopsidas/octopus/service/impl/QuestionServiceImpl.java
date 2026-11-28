@@ -1,6 +1,7 @@
 package com.dkopsidas.octopus.service.impl;
 
 import com.dkopsidas.octopus.domain.dto.SettingsInfoResponseDto;
+import com.dkopsidas.octopus.domain.entity.ExamType;
 import com.dkopsidas.octopus.domain.entity.Answer;
 import com.dkopsidas.octopus.domain.entity.AuditAction;
 import com.dkopsidas.octopus.domain.entity.Course;
@@ -257,11 +258,13 @@ public class QuestionServiceImpl implements QuestionService {
     }
 
     @Override
-    public SettingsInfoResponseDto listSettingsInfo(Long courseId) {
+    public SettingsInfoResponseDto listSettingsInfo(Long courseId, ExamType examType) {
         Course courseFromDto = courseRepository.findById(courseId).orElseThrow(() -> new CourseNotFoundException(courseId));
 
         return new SettingsInfoResponseDto(
-                questionRepository.countByCourseIdAndIsActiveTrue(courseId),
+                examType == null
+                        ? questionRepository.countByCourseIdAndIsActiveTrue(courseId)
+                        : questionRepository.countByCourseIdAndExamTypeAndIsActiveTrue(courseId, examType),
                 courseFromDto.getQuestionSetSize(),
                 courseFromDto.getDefaultTimerMinutes()
         );

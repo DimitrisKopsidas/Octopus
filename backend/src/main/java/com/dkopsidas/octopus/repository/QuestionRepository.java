@@ -1,6 +1,7 @@
 package com.dkopsidas.octopus.repository;
 
 import com.dkopsidas.octopus.domain.entity.Question;
+import com.dkopsidas.octopus.domain.entity.ExamType;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -19,6 +20,8 @@ public interface QuestionRepository extends JpaRepository<Question, Long> {
     List<Question> findAllByCourseIdAndIsActiveTrue(Long courseId);
 
     Long countByCourseIdAndIsActiveTrue(Long courseId);
+
+    Long countByCourseIdAndExamTypeAndIsActiveTrue(Long courseId, ExamType examType);
 
     /** v2 custom quiz, random active questions of a course and exam type */
     @Query(value = """

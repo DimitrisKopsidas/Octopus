@@ -9,7 +9,7 @@ import jakarta.validation.constraints.NotNull;
 public record StartCustomAttemptRequestDto(
         @NotNull
         ExamType examType,
-        @NotNull @Min(1) @Max(200)
+        @NotNull @Min(1)
         Integer count,
         @Min(1) @Max(600)
         Integer timerMinutes
