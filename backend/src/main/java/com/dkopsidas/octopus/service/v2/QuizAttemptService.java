@@ -22,4 +22,9 @@ public interface QuizAttemptService {
     Page<AttemptSummaryDto> listUserAttempts(UUID userId, Pageable pageable);
 
     AttemptDetailDto getUserAttempt(UUID attemptId, UUID userId);
+
+    /** Quizzes taken site-wide: old bundles + finished attempts. */
+    long countAttempts();
+
+    long countCourseAttempts(Long courseId);
 }

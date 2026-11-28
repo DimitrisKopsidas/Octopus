@@ -59,6 +59,16 @@ public class QuizAttemptController {
         return ResponseEntity.ok(attemptService.listUserAttempts(userId(jwt), pageable));
     }
 
+    @GetMapping(path = "/attempts/count")
+    public ResponseEntity<Long> countAttempts() {
+        return ResponseEntity.ok(attemptService.countAttempts());
+    }
+
+    @GetMapping(path = "/courses/{courseId}/attempts/count")
+    public ResponseEntity<Long> countCourseAttempts(@PathVariable Long courseId) {
+        return ResponseEntity.ok(attemptService.countCourseAttempts(courseId));
+    }
+
     @GetMapping(path = "/attempts/{attemptId}")
     public ResponseEntity<AttemptDetailDto> getMyAttempt(
             @PathVariable UUID attemptId,

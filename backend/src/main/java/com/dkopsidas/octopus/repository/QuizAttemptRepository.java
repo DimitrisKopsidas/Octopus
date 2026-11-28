@@ -16,4 +16,8 @@ public interface QuizAttemptRepository extends JpaRepository<QuizAttempt, UUID> 
 
     @EntityGraph(attributePaths = {"questions", "questions.question"})
     Optional<QuizAttempt> findWithQuestionsById(UUID id);
+
+    long countByFinishedAtIsNotNull();
+
+    long countByCourseIdAndFinishedAtIsNotNull(Long courseId);
 }
