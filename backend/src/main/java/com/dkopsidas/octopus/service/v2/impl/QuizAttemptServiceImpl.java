@@ -4,8 +4,10 @@ import com.dkopsidas.octopus.domain.dto.v2.*;
 import com.dkopsidas.octopus.service.v2.QuizAttemptService;
 import com.dkopsidas.octopus.domain.entity.*;
 import com.dkopsidas.octopus.repository.*;
+import com.dkopsidas.octopus.security.audit.AuditEvent;
 import com.dkopsidas.octopus.service.BadgeEvaluationService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
@@ -29,6 +31,7 @@ public class QuizAttemptServiceImpl implements QuizAttemptService {
     private final CourseRepository courseRepository;
     private final UserRepository userRepository;
     private final BadgeEvaluationService badgeEvaluationService;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Override
     @Transactional(readOnly = true)
@@ -153,6 +156,20 @@ public class QuizAttemptServiceImpl implements QuizAttemptService {
         if (attempt.getUser() != null) {
             badgeEvaluationService.evaluateQuizMilestones(attempt.getUser().getId());
         }
+
+        eventPublisher.publishEvent(AuditEvent.success(
+                null,
+                null,
+                AuditAction.QUIZ_ATTEMPT_SUBMITTED,
+                "QUIZ_ATTEMPT",
+                attempt.getId().toString(),
+                "Completed quiz in course \"" + attempt.getCourse().getName() + "\" (#" + attempt.getCourse().getId() + ")"
+                        + ": score " + correctCount + "/" + attempt.getQuestionCount()
+                        + (attempt.getSetNum() != null ? ", " + attempt.getExamType() + " set #" + attempt.getSetNum() : ", custom test")
+                        + (attempt.getStartedAt() != null
+                                ? ", time " + Duration.between(attempt.getStartedAt(), now).toSeconds() + "s" : "")
+                        + (attempt.isLate() ? ", late" : "")
+        ));
         return toDetail(attempt);
     }
 

@@ -3,6 +3,7 @@ package com.dkopsidas.octopus.service.v2.impl;
 import com.dkopsidas.octopus.domain.dto.v2.*;
 import com.dkopsidas.octopus.service.v2.QuizService;
 import com.dkopsidas.octopus.domain.entity.Answer;
+import com.dkopsidas.octopus.domain.entity.AuditAction;
 import com.dkopsidas.octopus.domain.entity.Course;
 import com.dkopsidas.octopus.domain.entity.Question;
 import com.dkopsidas.octopus.domain.entity.Quiz;
@@ -10,7 +11,9 @@ import com.dkopsidas.octopus.repository.AnswerRepository;
 import com.dkopsidas.octopus.repository.CourseRepository;
 import com.dkopsidas.octopus.repository.QuestionRepository;
 import com.dkopsidas.octopus.repository.QuizRepository;
+import com.dkopsidas.octopus.security.audit.AuditEvent;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,10 +31,24 @@ public class QuizServiceImpl implements QuizService {
     private final CourseRepository courseRepository;
     private final QuestionRepository questionRepository;
     private final AnswerRepository answerRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Override
     @Transactional
     public QuizResponseDto createQuiz(QuizRequestDto dto) {
+        QuizResponseDto created = create(dto);
+        eventPublisher.publishEvent(AuditEvent.success(
+                null,
+                null,
+                AuditAction.QUIZ_CREATED,
+                "QUIZ",
+                created.id().toString(),
+                "Created " + describe(created)
+        ));
+        return created;
+    }
+
+    private QuizResponseDto create(QuizRequestDto dto) {
         Course course = courseRepository.findById(dto.courseId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Course not found"));
 
@@ -84,7 +101,16 @@ public class QuizServiceImpl implements QuizService {
         quizRepository.delete(old);
         // Hibernate runs inserts before deletes, so without this the new row clashes on (course, exam_type, set_num)
         quizRepository.flush();
-        return createQuiz(dto);
+        QuizResponseDto created = create(dto);
+        eventPublisher.publishEvent(AuditEvent.success(
+                null,
+                null,
+                AuditAction.QUIZ_UPDATED,
+                "QUIZ",
+                created.id().toString(),
+                "Updated " + describe(created) + ", replaces quiz " + quizId
+        ));
+        return created;
     }
 
     @Override
@@ -94,6 +120,21 @@ public class QuizServiceImpl implements QuizService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Quiz not found"));
         // quiz_questions cascade; past attempts keep their data with quiz_id set to null
         quizRepository.delete(quiz);
+
+        eventPublisher.publishEvent(AuditEvent.success(
+                null,
+                null,
+                AuditAction.QUIZ_DELETED,
+                "QUIZ",
+                quizId.toString(),
+                "Deleted " + quiz.getExamType() + " set #" + quiz.getSetNum()
+                        + " in course \"" + quiz.getCourse().getName() + "\" (#" + quiz.getCourse().getId() + ")"
+        ));
+    }
+
+    private String describe(QuizResponseDto quiz) {
+        return quiz.examType() + " set #" + quiz.setNum() + " in course #" + quiz.courseId()
+                + ", " + quiz.questionCount() + " question(s)";
     }
 
     /**
