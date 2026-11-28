@@ -17,4 +17,6 @@ public interface QuizService {
 
     /** Deletes the quiz and creates a new one from dto. The returned quiz has a new id. */
     QuizResponseDto replaceQuiz(UUID quizId, QuizRequestDto dto);
+
+    void deleteQuiz(UUID quizId);
 }

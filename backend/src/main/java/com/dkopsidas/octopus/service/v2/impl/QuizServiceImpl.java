@@ -87,6 +87,15 @@ public class QuizServiceImpl implements QuizService {
         return createQuiz(dto);
     }
 
+    @Override
+    @Transactional
+    public void deleteQuiz(UUID quizId) {
+        Quiz quiz = quizRepository.findById(quizId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Quiz not found"));
+        // quiz_questions cascade; past attempts keep their data with quiz_id set to null
+        quizRepository.delete(quiz);
+    }
+
     /**
      * The dto's questions in its order. 400 if any is missing, duplicated, inactive, or from another course.
      */

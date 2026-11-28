@@ -47,4 +47,11 @@ public class QuizController {
     ) {
         return ResponseEntity.ok(quizService.replaceQuiz(quizId, dto));
     }
+
+    @PreAuthorize("hasAnyRole('HELPER','ADMIN')")
+    @DeleteMapping(path = "/quizzes/{quizId}")
+    public ResponseEntity<Void> deleteQuiz(@PathVariable UUID quizId) {
+        quizService.deleteQuiz(quizId);
+        return ResponseEntity.noContent().build();
+    }
 }
