@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 public interface QuizRepository extends JpaRepository<Quiz, UUID> {
@@ -34,6 +35,8 @@ public interface QuizRepository extends JpaRepository<Quiz, UUID> {
             order by q.examType, q.setNum
             """)
     List<QuizResponseDto> findListByCourseId(Long courseId);
+
+    Optional<Quiz> findFirstByCourseIdAndExamTypeOrderBySetNumDesc(Long courseId, ExamType examType);
 
     boolean existsByCourseIdAndExamTypeAndSetNum(Long courseId, ExamType examType, int setNum);
 }

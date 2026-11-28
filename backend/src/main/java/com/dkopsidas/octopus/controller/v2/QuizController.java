@@ -3,6 +3,7 @@ package com.dkopsidas.octopus.controller.v2;
 import com.dkopsidas.octopus.domain.dto.v2.QuizDetailDto;
 import com.dkopsidas.octopus.domain.dto.v2.QuizRequestDto;
 import com.dkopsidas.octopus.domain.dto.v2.QuizResponseDto;
+import com.dkopsidas.octopus.domain.entity.ExamType;
 import com.dkopsidas.octopus.service.v2.QuizService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -46,6 +47,15 @@ public class QuizController {
             @Valid @RequestBody QuizRequestDto dto
     ) {
         return ResponseEntity.ok(quizService.replaceQuiz(quizId, dto));
+    }
+
+    @PreAuthorize("hasAnyRole('HELPER','ADMIN')")
+    @PostMapping(path = "/courses/{courseId}/quizzes/generate")
+    public ResponseEntity<List<QuizResponseDto>> generateQuizzes(
+            @PathVariable Long courseId,
+            @RequestParam ExamType examType
+    ) {
+        return new ResponseEntity<>(quizService.generateQuizzes(courseId, examType), HttpStatus.CREATED);
     }
 
     @PreAuthorize("hasAnyRole('HELPER','ADMIN')")

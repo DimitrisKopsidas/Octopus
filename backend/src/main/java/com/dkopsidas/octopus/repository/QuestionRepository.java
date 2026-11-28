@@ -32,6 +32,15 @@ public interface QuestionRepository extends JpaRepository<Question, Long> {
             """, nativeQuery = true)
     List<Question> findRandomActive(Long courseId, String examType, int count);
 
+    /** Active questions of a course and exam type that no quiz uses yet, oldest first. */
+    @Query("""
+            select q from Question q
+            where q.course.id = :courseId and q.examType = :examType and q.isActive = true
+              and not exists (select 1 from QuizQuestion qq where qq.question = q)
+            order by q.id
+            """)
+    List<Question> findActiveNotInAnyQuiz(Long courseId, ExamType examType);
+
     /** Titles already in the course, used to skip duplicates on import. */
     @Query("select q.title from Question q where q.course.id = :courseId")
     List<String> findTitlesByCourseId(Long courseId);

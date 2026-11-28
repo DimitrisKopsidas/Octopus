@@ -3,6 +3,7 @@ package com.dkopsidas.octopus.service.v2;
 import com.dkopsidas.octopus.domain.dto.v2.QuizDetailDto;
 import com.dkopsidas.octopus.domain.dto.v2.QuizRequestDto;
 import com.dkopsidas.octopus.domain.dto.v2.QuizResponseDto;
+import com.dkopsidas.octopus.domain.entity.ExamType;
 
 import java.util.List;
 import java.util.UUID;
@@ -19,4 +20,6 @@ public interface QuizService {
     QuizResponseDto replaceQuiz(UUID quizId, QuizRequestDto dto);
 
     void deleteQuiz(UUID quizId);
+
+    List<QuizResponseDto> generateQuizzes(Long courseId, ExamType examType);
 }
