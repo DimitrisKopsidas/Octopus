@@ -5,6 +5,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.Optional;
 import java.util.UUID;
@@ -17,7 +19,19 @@ public interface QuizAttemptRepository extends JpaRepository<QuizAttempt, UUID> 
     @EntityGraph(attributePaths = {"questions", "questions.question"})
     Optional<QuizAttempt> findWithQuestionsById(UUID id);
 
-    long countByFinishedAtIsNotNull();
+    /** Quizzes taken: old bundles + finished attempts. */
+    @Query(value = """
+            SELECT (SELECT COUNT(*) FROM bundles)
+                + (SELECT COUNT(*) FROM quiz_attempts WHERE finished_at IS NOT NULL)
+            """, nativeQuery = true)
+    long countTaken();
 
-    long countByCourseIdAndFinishedAtIsNotNull(Long courseId);
+    @Query(value = """
+            SELECT (SELECT COUNT(DISTINCT ba.bundle_id) FROM bundle_answers ba
+                    JOIN answers a ON a.id = ba.answer_id
+                    JOIN questions q ON q.id = a.question_id
+                    WHERE q.course_id = :courseId)
+                + (SELECT COUNT(*) FROM quiz_attempts WHERE course_id = :courseId AND finished_at IS NOT NULL)
+            """, nativeQuery = true)
+    long countTakenByCourse(@Param("courseId") Long courseId);
 }

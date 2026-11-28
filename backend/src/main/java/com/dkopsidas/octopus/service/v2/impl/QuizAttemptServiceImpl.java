@@ -29,19 +29,17 @@ public class QuizAttemptServiceImpl implements QuizAttemptService {
     private final CourseRepository courseRepository;
     private final UserRepository userRepository;
     private final BadgeEvaluationService badgeEvaluationService;
-    private final BundleRepository bundleRepository;
 
     @Override
     @Transactional(readOnly = true)
     public long countAttempts() {
-        return bundleRepository.count() + attemptRepository.countByFinishedAtIsNotNull();
+        return attemptRepository.countTaken();
     }
 
     @Override
     @Transactional(readOnly = true)
     public long countCourseAttempts(Long courseId) {
-        return bundleRepository.countByCourseId(courseId)
-                + attemptRepository.countByCourseIdAndFinishedAtIsNotNull(courseId);
+        return attemptRepository.countTakenByCourse(courseId);
     }
 
     @Override
