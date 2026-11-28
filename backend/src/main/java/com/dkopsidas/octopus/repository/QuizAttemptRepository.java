@@ -16,7 +16,7 @@ public interface QuizAttemptRepository extends JpaRepository<QuizAttempt, UUID> 
     @EntityGraph(attributePaths = {"course"})
     Page<QuizAttempt> findByUserIdAndFinishedAtIsNotNull(UUID userId, Pageable pageable);
 
-    @EntityGraph(attributePaths = {"questions", "questions.question"})
+    @EntityGraph(attributePaths = {"questions", "questions.question", "questions.question.createdBy"})
     Optional<QuizAttempt> findWithQuestionsById(UUID id);
 
     /** Quizzes taken: old bundles + finished attempts. */

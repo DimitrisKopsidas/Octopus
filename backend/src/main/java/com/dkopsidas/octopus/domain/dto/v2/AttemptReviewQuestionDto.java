@@ -7,6 +7,8 @@ public record AttemptReviewQuestionDto(
         String title,
         String imageUrl,
         boolean correct,
-        List<AttemptReviewAnswerDto> answers
+        List<AttemptReviewAnswerDto> answers,
+        String createdByName,
+        String createdByUsername
 ) {
 }
