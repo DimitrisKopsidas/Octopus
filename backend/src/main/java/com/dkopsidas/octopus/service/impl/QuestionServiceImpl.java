@@ -1,6 +1,7 @@
 package com.dkopsidas.octopus.service.impl;
 
 import com.dkopsidas.octopus.domain.dto.SettingsInfoResponseDto;
+import com.dkopsidas.octopus.domain.entity.ExamType;
 import com.dkopsidas.octopus.domain.entity.Answer;
 import com.dkopsidas.octopus.domain.entity.AuditAction;
 import com.dkopsidas.octopus.domain.entity.Course;
@@ -163,7 +164,8 @@ public class QuestionServiceImpl implements QuestionService {
                     entry.title().trim(),
                     entry.imageUrl(),
                     entry.answers(),
-                    courseId
+                    courseId,
+                    entry.examType()
             );
 
             Question question = questionMapper.toEntity(asCreate, course);
@@ -216,6 +218,9 @@ public class QuestionServiceImpl implements QuestionService {
         question.setTitle(questionFromDto.getTitle());
         question.setImageUrl(questionFromDto.getImageUrl());
         question.replaceAnswers(questionFromDto.getAnswers());
+        if (updateRequest.examType() != null) {
+            question.setExamType(updateRequest.examType());
+        }
 
         Question saved = questionRepository.save(question);
 
@@ -226,7 +231,7 @@ public class QuestionServiceImpl implements QuestionService {
                 "QUESTION",
                 saved.getId().toString(),
                 "Updated question " + describe(saved)
-                        + ", answers: " + saved.getAnswers().size()
+                        + ", answers: " + saved.getActiveAnswers().size()
         ));
 
         return questionMapper.toDto(saved);
@@ -253,11 +258,13 @@ public class QuestionServiceImpl implements QuestionService {
     }
 
     @Override
-    public SettingsInfoResponseDto listSettingsInfo(Long courseId) {
+    public SettingsInfoResponseDto listSettingsInfo(Long courseId, ExamType examType) {
         Course courseFromDto = courseRepository.findById(courseId).orElseThrow(() -> new CourseNotFoundException(courseId));
 
         return new SettingsInfoResponseDto(
-                questionRepository.countByCourseIdAndIsActiveTrue(courseId),
+                examType == null
+                        ? questionRepository.countByCourseIdAndIsActiveTrue(courseId)
+                        : questionRepository.countByCourseIdAndExamTypeAndIsActiveTrue(courseId, examType),
                 courseFromDto.getQuestionSetSize(),
                 courseFromDto.getDefaultTimerMinutes()
         );
@@ -357,7 +364,7 @@ public class QuestionServiceImpl implements QuestionService {
     }
 
     private void checkCorrectAnswerCount(Question question) {
-        long correctCount = question.getAnswers().stream()
+        long correctCount = question.getActiveAnswers().stream()
                 .filter(Answer::getIsCorrect)
                 .count();
 

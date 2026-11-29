@@ -44,6 +44,10 @@ public class User {
     @Column(name = "active", nullable = false)
     private boolean active;
 
+    // Set from the DB only
+    @Column(name = "super_admin", nullable = false)
+    private boolean superAdmin;
+
     @Column(name = "discord_name")
     private String discordName;
 

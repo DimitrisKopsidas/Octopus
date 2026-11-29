@@ -1,6 +1,7 @@
 package com.dkopsidas.octopus.service;
 
 import com.dkopsidas.octopus.domain.dto.CreateQuestionRequestDto;
+import com.dkopsidas.octopus.domain.entity.ExamType;
 import com.dkopsidas.octopus.domain.dto.ImportQuestionsRequestDto;
 import com.dkopsidas.octopus.domain.dto.ImportQuestionsResponseDto;
 import com.dkopsidas.octopus.domain.dto.QuestionResponseDto;
@@ -23,7 +24,7 @@ public interface QuestionService {
 
     QuestionResponseDto deactivateQuestion(Long questionId);
 
-    SettingsInfoResponseDto listSettingsInfo(Long courseId);
+    SettingsInfoResponseDto listSettingsInfo(Long courseId, ExamType examType);
 
     List<QuestionResponseDto> listQuestionsBySetNum(Long courseId, Integer setNum);
 

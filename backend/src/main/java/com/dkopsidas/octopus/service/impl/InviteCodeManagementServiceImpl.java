@@ -17,8 +17,10 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.security.SecureRandom;
 import java.util.ArrayList;
@@ -108,6 +110,7 @@ public class InviteCodeManagementServiceImpl implements InviteCodeManagementServ
         if (role == UserRole.STUDENT) {
             throw new IllegalArgumentException("Invite codes can only grant HELPER or ADMIN");
         }
+        checkCanManage(role, actorId);
 
         String code = resolveCode(requestDto, role);
         if (userCodeRepository.existsByCode(code)) {
@@ -137,6 +140,7 @@ public class InviteCodeManagementServiceImpl implements InviteCodeManagementServ
         UserCode userCode = userCodeRepository.findById(id)
                 .orElseThrow(() -> new InviteCodeNotFoundException(id));
         UserRole role = userCode.getRole();
+        checkCanManage(role, actorId);
 
         userCodeRepository.delete(userCode);
 
@@ -148,6 +152,15 @@ public class InviteCodeManagementServiceImpl implements InviteCodeManagementServ
                 id.toString(),
                 "Deleted " + role + " code #" + id
         ));
+    }
+
+    /** ADMIN codes create admins, so only a super admin may generate or delete them. */
+    private void checkCanManage(UserRole role, UUID actorId) {
+        boolean actorIsSuperAdmin = actorId != null
+                && userRepository.findById(actorId).map(User::isSuperAdmin).orElse(false);
+        if (role == UserRole.ADMIN && !actorIsSuperAdmin) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a super admin can manage ADMIN codes");
+        }
     }
 
     private String resolveCode(CreateInviteCodeRequestDto requestDto, UserRole role) {
