@@ -4,6 +4,8 @@ import { Link } from 'react-router-dom'
 import { ChevronDown, SlidersHorizontal } from 'lucide-react'
 import { useCourses, useMe, useMyAttempts } from '../hooks/queries'
 import Modal from '../components/ui/Modal'
+import DatePicker from '../components/ui/DatePicker'
+import CourseSearchCombobox from '../components/leaderboard/CourseSearchCombobox'
 import Skeleton from '../components/ui/Skeleton'
 import ErrorState from '../components/ui/ErrorState'
 import Pagination from '../components/ui/Pagination'
@@ -348,27 +350,16 @@ function Quizzes() {
       <Modal open={filterOpen} onClose={() => setFilterOpen(false)} title="Φίλτρα" size="md">
         <div className="px-6 py-5 space-y-5">
           <section>
-            <label htmlFor="quiz-filter-course" className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">
+            <span className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">
               Μάθημα
-            </label>
-            <div className="relative">
-              <select
-                id="quiz-filter-course"
-                value={draft.courseId}
-                onChange={(e) => setDraft((prev) => ({ ...prev, courseId: e.target.value }))}
-                className={SELECT_CLASS}
-              >
-                <option value="" className={OPTION_CLASS}>Όλα τα μαθήματα</option>
-                {sortedCourses.map((c) => (
-                  <option key={c.id} value={c.id} className={OPTION_CLASS}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-              <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2.5 text-slate-400">
-                <ChevronDown className="w-4 h-4" />
-              </div>
-            </div>
+            </span>
+            <CourseSearchCombobox
+              courses={sortedCourses}
+              selectedCourseId={draft.courseId}
+              onSelectCourse={(id) => setDraft((prev) => ({ ...prev, courseId: id }))}
+              allowClear
+              placeholder="Όλα τα μαθήματα"
+            />
           </section>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -439,24 +430,18 @@ function Quizzes() {
 
             {draft.period === 'range' && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
-                <label className="flex flex-col gap-1 text-xs font-medium text-slate-500 dark:text-slate-400">
-                  <span>Από</span>
-                  <input
-                    type="date"
-                    value={draft.fromDate}
-                    onChange={(e) => setDraft((prev) => ({ ...prev, fromDate: e.target.value }))}
-                    className="px-3 py-2 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500"
-                  />
-                </label>
-                <label className="flex flex-col gap-1 text-xs font-medium text-slate-500 dark:text-slate-400">
-                  <span>Έως</span>
-                  <input
-                    type="date"
-                    value={draft.toDate}
-                    onChange={(e) => setDraft((prev) => ({ ...prev, toDate: e.target.value }))}
-                    className="px-3 py-2 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500"
-                  />
-                </label>
+                <DatePicker
+                  label="Από"
+                  value={draft.fromDate}
+                  maxDate={draft.toDate || undefined}
+                  onChange={(val) => setDraft((prev) => ({ ...prev, fromDate: val }))}
+                />
+                <DatePicker
+                  label="Έως"
+                  value={draft.toDate}
+                  minDate={draft.fromDate || undefined}
+                  onChange={(val) => setDraft((prev) => ({ ...prev, toDate: val }))}
+                />
               </div>
             )}
           </section>
