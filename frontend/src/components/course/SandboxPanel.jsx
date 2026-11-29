@@ -5,12 +5,14 @@ import t from '../../content/courseStart.json'
 
 function SandboxPanel({
   max,
+  examType,
+  onExamTypeChange,
+  hasMidterm,
   count,
   setCount,
   durationSeconds,
   setDurationSeconds,
   timerOptions,
-  coveragePercentage,
   starting,
   canStart,
   onStart,
@@ -27,7 +29,7 @@ function SandboxPanel({
     setCustomMinutes(val)
     const parsed = parseInt(val, 10)
     if (!isNaN(parsed) && parsed > 0) {
-      setDurationSeconds(parsed * 60)
+      setDurationSeconds(Math.min(parsed, 600) * 60)
     } else if (val === '') {
       setDurationSeconds(null)
     }
@@ -43,13 +45,37 @@ function SandboxPanel({
       </header>
 
       <div className="px-6 py-5 space-y-6">
-{/*         {coveragePercentage < 100 && ( */}
-{/*           <div className="rounded-lg bg-amber-50 dark:bg-amber-950/20 border border-amber-200/60 dark:border-amber-900/60 p-4"> */}
-{/*             <p className="text-xs text-amber-800 dark:text-amber-300 leading-relaxed"> */}
-{/*               {t.sandbox.warningTemplate} */}
-{/*             </p> */}
-{/*           </div> */}
-{/*         )} */}
+        {hasMidterm && (
+          <section>
+            <label className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-2 block">
+              Κατηγορία εξέτασης
+            </label>
+            <div className="flex gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-950">
+              <button
+                type="button"
+                onClick={() => onExamTypeChange('EXAM')}
+                className={`flex-1 py-2 text-sm font-medium rounded-md transition-colors text-center ${
+                  examType === 'EXAM'
+                    ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-200 shadow-sm'
+                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300'
+                }`}
+              >
+                Τελική Εξέταση
+              </button>
+              <button
+                type="button"
+                onClick={() => onExamTypeChange('MIDTERM')}
+                className={`flex-1 py-2 text-sm font-medium rounded-md transition-colors text-center ${
+                  examType === 'MIDTERM'
+                    ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-200 shadow-sm'
+                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300'
+                }`}
+              >
+                Πρόοδος
+              </button>
+            </div>
+          </section>
+        )}
 
         <section>
           <div className="flex items-baseline justify-between mb-3">
@@ -99,6 +125,7 @@ function SandboxPanel({
             <input
               type="number"
               min={1}
+              max={600}
               placeholder="Άλλο (λεπτά)"
               value={customMinutes}
               onChange={handleCustomChange}

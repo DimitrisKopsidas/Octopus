@@ -61,6 +61,7 @@ function QuestionImportForm({ courseId, onImported, onCancel }) {
   const { user: me } = useMe()
   const [raw, setRaw] = useState('')
   const [fileName, setFileName] = useState('')
+  const [defaultExamType, setDefaultExamType] = useState('EXAM')
   const [error, setError] = useState(null)
   const [showSample, setShowSample] = useState(false)
   // 'idle' -> 'loading' -> 'done'. Kept separately from the mutation so the
@@ -97,10 +98,15 @@ function QuestionImportForm({ courseId, onImported, onCancel }) {
     setPhase('loading')
     const prevProfile = await fetchCurrentProfile(me?.username)
 
+    const questionsWithExamType = parsed.map((q) => ({
+      ...q,
+      examType: q.examType || defaultExamType,
+    }))
+
     // Racing the request against a fixed floor is simpler than measuring
     // elapsed time, and allSettled keeps the floor on the failure path too.
     const [outcome] = await Promise.allSettled([
-      importMutation.mutateAsync({ questions: parsed }),
+      importMutation.mutateAsync({ questions: questionsWithExamType }),
       sleep(MIN_VISIBLE_MS),
     ])
 
@@ -323,6 +329,36 @@ function QuestionImportForm({ courseId, onImported, onCancel }) {
     <form onSubmit={handleSubmit} className="flex flex-col">
       <div className="px-6 py-5 space-y-5">
         <p className="text-sm text-slate-600 dark:text-slate-400">{t.import.intro}</p>
+
+        <div>
+          <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+            Προεπιλεγμένη κατηγορία εξέτασης
+          </label>
+          <div className="flex gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-950">
+            <button
+              type="button"
+              onClick={() => setDefaultExamType('EXAM')}
+              className={`flex-1 py-2 text-sm font-medium rounded-md transition-colors text-center ${
+                defaultExamType === 'EXAM'
+                  ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-200 shadow-sm'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300'
+              }`}
+            >
+              Τελική Εξέταση
+            </button>
+            <button
+              type="button"
+              onClick={() => setDefaultExamType('MIDTERM')}
+              className={`flex-1 py-2 text-sm font-medium rounded-md transition-colors text-center ${
+                defaultExamType === 'MIDTERM'
+                  ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-200 shadow-sm'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300'
+              }`}
+            >
+              Πρόοδος
+            </button>
+          </div>
+        </div>
 
         <div>
           <label className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-sm font-medium text-slate-700 dark:text-slate-300 cursor-pointer transition-colors">

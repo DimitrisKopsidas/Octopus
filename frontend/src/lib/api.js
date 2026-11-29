@@ -10,9 +10,16 @@ const UPLOAD_TIMEOUT = 60000 // 60s
 // to the backend (Vite dev server in development, nginx in production).
 // .env.production still sets VITE_API_BASE_URL, so deployed builds are unaffected.
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api/v1'
+const API_V2_BASE = API_BASE.replace(/\/v1\/?$/, '/v2')
 
 const http = axios.create({
   baseURL: API_BASE,
+  timeout: DEFAULT_TIMEOUT,
+  withCredentials: true,
+})
+
+const httpV2 = axios.create({
+  baseURL: API_V2_BASE,
   timeout: DEFAULT_TIMEOUT,
   withCredentials: true,
 })
@@ -37,17 +44,6 @@ function setAuthorizationHeader(config, token) {
   }
 }
 
-http.interceptors.request.use((config) => {
-  if (
-    memoryAccessToken &&
-    !config.url?.includes('/auth/login') &&
-    !config.url?.includes('/auth/refresh')
-  ) {
-    setAuthorizationHeader(config, memoryAccessToken)
-  }
-  return config
-})
-
 export function resolveImageUrl(url) {
   if (!url) return url
   if (/^(https?:)?\/\//i.test(url) || /^(data|blob):/i.test(url)) return url
@@ -70,57 +66,73 @@ const processQueue = (error, token = null) => {
   failedQueue = []
 }
 
-http.interceptors.response.use(
-  (res) => res,
-  async (error) => {
-    const originalRequest = error.config
-
+function attachInterceptors(instance) {
+  instance.interceptors.request.use((config) => {
     if (
-      error.response?.status === 401 &&
-      originalRequest &&
-      !originalRequest._retry &&
-      !originalRequest.url?.includes('/auth/login') &&
-      !originalRequest.url?.includes('/auth/refresh')
+      memoryAccessToken &&
+      !config.url?.includes('/auth/login') &&
+      !config.url?.includes('/auth/refresh')
     ) {
-      if (isRefreshing) {
-        return new Promise((resolve, reject) => {
-          failedQueue.push({ resolve, reject })
-        })
-          .then((token) => {
-            setAuthorizationHeader(originalRequest, token)
-            return http(originalRequest)
+      setAuthorizationHeader(config, memoryAccessToken)
+    }
+    return config
+  })
+
+  instance.interceptors.response.use(
+    (res) => res,
+    async (error) => {
+      const originalRequest = error.config
+
+      if (
+        error.response?.status === 401 &&
+        originalRequest &&
+        !originalRequest._retry &&
+        !originalRequest.url?.includes('/auth/login') &&
+        !originalRequest.url?.includes('/auth/refresh')
+      ) {
+        if (isRefreshing) {
+          return new Promise((resolve, reject) => {
+            failedQueue.push({ resolve, reject })
           })
-          .catch((err) => Promise.reject(err))
+            .then((token) => {
+              setAuthorizationHeader(originalRequest, token)
+              return instance(originalRequest)
+            })
+            .catch((err) => Promise.reject(err))
+        }
+
+        originalRequest._retry = true
+        isRefreshing = true
+
+        try {
+          const refreshData = await authApi.refresh()
+          setAccessToken(refreshData.accessToken)
+          processQueue(null, refreshData.accessToken)
+          setAuthorizationHeader(originalRequest, refreshData.accessToken)
+          return instance(originalRequest)
+        } catch (refreshErr) {
+          processQueue(refreshErr, null)
+          setAccessToken(null)
+          return Promise.reject(refreshErr)
+        } finally {
+          isRefreshing = false
+        }
       }
 
-      originalRequest._retry = true
-      isRefreshing = true
-
-      try {
-        const refreshData = await authApi.refresh()
-        setAccessToken(refreshData.accessToken)
-        processQueue(null, refreshData.accessToken)
-        setAuthorizationHeader(originalRequest, refreshData.accessToken)
-        return http(originalRequest)
-      } catch (refreshErr) {
-        processQueue(refreshErr, null)
-        setAccessToken(null)
-        return Promise.reject(refreshErr)
-      } finally {
-        isRefreshing = false
+      if (error.code === 'ECONNABORTED' || /timeout/i.test(error.message || '')) {
+        error.message = 'Το αίτημα άργησε πολύ.'
+      } else if (!error.response) {
+        error.message = 'Πρόβλημα σύνδεσης με τον server.'
+      } else if (error.response.status === 413) {
+        error.response.data = { message: 'Η εικόνα είναι πολύ μεγάλη (μέγιστο 1MB).' }
       }
+      return Promise.reject(error)
     }
+  )
+}
 
-    if (error.code === 'ECONNABORTED' || /timeout/i.test(error.message || '')) {
-      error.message = 'Το αίτημα άργησε πολύ.'
-    } else if (!error.response) {
-      error.message = 'Πρόβλημα σύνδεσης με τον server.'
-    } else if (error.response.status === 413) {
-      error.response.data = { message: 'Η εικόνα είναι πολύ μεγάλη (μέγιστο 1MB).' }
-    }
-    return Promise.reject(error)
-  }
-)
+attachInterceptors(http)
+attachInterceptors(httpV2)
 
 const unwrap = (promise) => promise.then((res) => res.data)
 
@@ -145,7 +157,8 @@ export const coursesApi = {
 
 export const questionsApi = {
   listByCourse: (courseId) => unwrap(http.get(`/questions/${courseId}`)),
-  settingsInfo: (courseId) => unwrap(http.get(`/questions/${courseId}/info`)),
+  settingsInfo: (courseId, examType) =>
+    unwrap(http.get(`/questions/${courseId}/info`, { params: examType ? { examType } : undefined })),
   bySetNum: (courseId, setNum) =>
     unwrap(http.get(`/questions/${courseId}/setNum=${setNum}`)),
   byRandomCount: (courseId, count) =>
@@ -163,6 +176,29 @@ export const questionsApi = {
   },
   deleteImage: (id) => unwrap(http.delete(`/questions/${id}/image`)),
   remove: (id) => unwrap(http.patch(`/questions/${id}`)),
+}
+
+export const quizzesApi = {
+  listByCourse: (courseId) => unwrap(httpV2.get(`/courses/${courseId}/quizzes`)),
+  get: (quizId) => unwrap(httpV2.get(`/quizzes/${quizId}`)),
+  create: (payload) => unwrap(httpV2.post('/quizzes', payload)),
+  replace: (quizId, payload) => unwrap(httpV2.put(`/quizzes/${quizId}`, payload)),
+  remove: (quizId) => unwrap(httpV2.delete(`/quizzes/${quizId}`)),
+  generate: (courseId, examType) =>
+    unwrap(httpV2.post(`/courses/${courseId}/quizzes/generate`, null, { params: { examType } })),
+}
+
+export const attemptsApi = {
+  startQuiz: (quizId, payload = {}) =>
+    unwrap(httpV2.post(`/quizzes/${quizId}/attempts`, payload)),
+  startCustom: (courseId, payload) =>
+    unwrap(httpV2.post(`/courses/${courseId}/attempts`, payload)),
+  submit: (attemptId, answers) =>
+    unwrap(httpV2.post(`/attempts/${attemptId}/submit`, { answers })),
+  listMine: (params) => unwrap(httpV2.get('/attempts', { params })),
+  getMine: (attemptId) => unwrap(httpV2.get(`/attempts/${attemptId}`)),
+  count: () => unwrap(httpV2.get('/attempts/count')),
+  countByCourse: (courseId) => unwrap(httpV2.get(`/courses/${courseId}/attempts/count`)),
 }
 
 export const bundlesApi = {
@@ -240,4 +276,4 @@ export const communityApi = {
   activity: (params) => unwrap(http.get('/community/activity', { params })),
 }
 
-export default { coursesApi, questionsApi, bundlesApi, authApi, auditApi, crashApi, inviteCodesApi, usersApi, courseProgressApi, leaderboardApi, communityApi }
+export default { coursesApi, questionsApi, quizzesApi, attemptsApi, bundlesApi, authApi, auditApi, crashApi, inviteCodesApi, usersApi, courseProgressApi, leaderboardApi, communityApi }

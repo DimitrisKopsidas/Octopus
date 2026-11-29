@@ -47,9 +47,10 @@ function CourseStart() {
   const {
     course, settings, loading, error, onRetry,
     activeTab, setActiveTab,
-    max, SET_SIZE, totalSets, sets, coveragePercentage, completedSets,
+    examType, setExamType, hasMidterm,
+    totalCourseQuestions, SET_SIZE, quizzes, sandboxMax,
     count, setCount, durationSeconds, setDurationSeconds, timerOptions,
-    canStart, starting, handleStart, handleStartSet,
+    canStart, starting, handleStart, handleStartQuiz,
   } = useCourseStart(courseId)
 
   return (
@@ -103,14 +104,14 @@ function CourseStart() {
         <ErrorState message={error} onRetry={onRetry} />
       )}
 
-      {!loading && !error && max === 0 && (
+      {!loading && !error && totalCourseQuestions === 0 && (
         <div className="rounded-lg bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center">
           <p className="text-slate-600 dark:text-slate-400 mb-1">{t.emptyCourse.title}</p>
           <p className="text-sm text-slate-500 dark:text-slate-500">{t.emptyCourse.hint}</p>
         </div>
       )}
 
-      {!loading && !error && max > 0 && (
+      {!loading && !error && totalCourseQuestions > 0 && (
         <>
           <JourneyHero activeTab={activeTab} onSelect={setActiveTab} />
 
@@ -120,27 +121,27 @@ function CourseStart() {
 
               {activeTab === 'systematic' && (
                 <SystematicStudyPanel
-                  total={max}
-                  setSize={SET_SIZE}
-                  totalSets={totalSets}
-                  sets={sets}
-                  completedSets={completedSets}
+                  quizzes={quizzes}
+                  examType={examType}
+                  onExamTypeChange={setExamType}
+                  hasMidterm={hasMidterm}
                   defaultTimerMinutes={settings?.defaultTimerMinutes}
-                  coveragePercentage={coveragePercentage}
                   starting={starting}
-                  onStartSet={handleStartSet}
+                  onStartQuiz={handleStartQuiz}
                 />
               )}
 
               {activeTab === 'sandbox' && (
                 <SandboxPanel
-                  max={max}
+                  max={sandboxMax}
+                  examType={examType}
+                  onExamTypeChange={setExamType}
+                  hasMidterm={hasMidterm}
                   count={count}
                   setCount={setCount}
                   durationSeconds={durationSeconds}
                   setDurationSeconds={setDurationSeconds}
                   timerOptions={timerOptions}
-                  coveragePercentage={coveragePercentage}
                   starting={starting}
                   canStart={canStart}
                   onStart={handleStart}
@@ -151,8 +152,8 @@ function CourseStart() {
             <aside className="space-y-4">
               <CourseInfoCard
                 course={course}
-                questionCount={max}
-                coverage={coveragePercentage}
+                questionCount={totalCourseQuestions}
+                coverage={0}
                 isFavorite={isFavorite}
                 isPassed={isPassed}
               />

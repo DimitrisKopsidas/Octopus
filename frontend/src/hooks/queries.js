@@ -9,7 +9,7 @@
 //   the toast store keep working unchanged.
 import { useMemo } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { coursesApi, questionsApi, bundlesApi, authApi, auditApi, crashApi, inviteCodesApi, usersApi, courseProgressApi, leaderboardApi, communityApi, setAccessToken } from '../lib/api'
+import { coursesApi, questionsApi, quizzesApi, attemptsApi, authApi, auditApi, crashApi, inviteCodesApi, usersApi, courseProgressApi, leaderboardApi, communityApi, setAccessToken } from '../lib/api'
 import { qk, toMessage } from '../lib/queryClient'
 
 /* ------------------------------------------------------------------ courses */
@@ -50,11 +50,11 @@ export function useCourse(courseId, fallbackError) {
 /* ---------------------------------------------------------------- questions */
 
 // Per-course quiz settings (totalQuestionCount, setQuestionCount, defaultTimerMinutes).
-// Previously useCourseSettings.js — a bespoke useState/useEffect fetcher with no cache.
-export function useCourseSettings(courseId, fallbackError = 'Σφάλμα φόρτωσης') {
+// Optional examType filters totalQuestionCount to 'EXAM' or 'MIDTERM'.
+export function useCourseSettings(courseId, fallbackError = 'Σφάλμα φόρτωσης', examType = null) {
   const q = useQuery({
-    queryKey: qk.questions.settings(courseId),
-    queryFn: () => questionsApi.settingsInfo(courseId),
+    queryKey: qk.questions.settings(courseId, examType),
+    queryFn: () => questionsApi.settingsInfo(courseId, examType),
     enabled: courseId != null,
   })
   return { ...q, settings: q.data ?? null, error: q.error ? toMessage(q.error, fallbackError) : null }
@@ -74,8 +74,8 @@ export function useCourseQuestions(courseId, fallbackError = 'Σφάλμα φό�
 
 export function useHomeStats() {
   const tests = useQuery({
-    queryKey: qk.bundles.count(),
-    queryFn: bundlesApi.count,
+    queryKey: qk.attempts.count(),
+    queryFn: attemptsApi.count,
     retry: false,
   })
   const courses = useQuery({
@@ -107,6 +107,7 @@ function useInvalidateCourseContent() {
   return (courseId) => {
     qc.invalidateQueries({ queryKey: qk.questions.byCourse(courseId) })
     qc.invalidateQueries({ queryKey: qk.questions.settings(courseId) })
+    qc.invalidateQueries({ queryKey: qk.quizzes.byCourse(courseId) })
     qc.invalidateQueries({ queryKey: qk.courses.withContent() })
     qc.invalidateQueries({ queryKey: qk.courses.countWithContent() })
   }
@@ -228,6 +229,7 @@ export function useLogout() {
       qc.invalidateQueries({ queryKey: qk.auth.me() })
       qc.setQueryData(qk.courseProgress.list(), [])
       qc.invalidateQueries({ queryKey: qk.courseProgress.all })
+      qc.removeQueries({ queryKey: qk.attempts.all })
     },
   })
 }
@@ -673,4 +675,117 @@ export function useCommunityActivity(limit = 20, fallbackError = 'Σφάλμα �
     staleTime: 60 * 1000,
   })
   return { ...q, activities: q.data ?? [], error: q.error ? toMessage(q.error, fallbackError) : null }
+}
+
+/* ----------------------------------------------------------- quizzes v2 */
+
+export function useCourseQuizzes(courseId, fallbackError = 'Σφάλμα φόρτωσης σετ κουίζ') {
+  const q = useQuery({
+    queryKey: qk.quizzes.byCourse(courseId),
+    queryFn: () => quizzesApi.listByCourse(courseId),
+    enabled: courseId != null,
+  })
+  return { ...q, quizzes: q.data ?? [], error: q.error ? toMessage(q.error, fallbackError) : null }
+}
+
+export function useQuizDetail(quizId, fallbackError = 'Σφάλμα φόρτωσης σετ') {
+  const q = useQuery({
+    queryKey: qk.quizzes.detail(quizId),
+    queryFn: () => quizzesApi.get(quizId),
+    enabled: Boolean(quizId),
+  })
+  return { ...q, quiz: q.data ?? null, error: q.error ? toMessage(q.error, fallbackError) : null }
+}
+
+export function useCreateQuiz(courseId) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (payload) => quizzesApi.create(payload),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: qk.quizzes.byCourse(courseId) })
+    },
+  })
+}
+
+export function useReplaceQuiz(courseId) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ quizId, payload }) => quizzesApi.replace(quizId, payload),
+    onSuccess: (_, { quizId }) => {
+      qc.invalidateQueries({ queryKey: qk.quizzes.byCourse(courseId) })
+      qc.removeQueries({ queryKey: qk.quizzes.detail(quizId) })
+    },
+  })
+}
+
+export function useDeleteQuiz(courseId) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (quizId) => quizzesApi.remove(quizId),
+    onSuccess: (_, quizId) => {
+      qc.invalidateQueries({ queryKey: qk.quizzes.byCourse(courseId) })
+      qc.removeQueries({ queryKey: qk.quizzes.detail(quizId) })
+    },
+  })
+}
+
+export function useGenerateQuizzes(courseId) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (examType) => quizzesApi.generate(courseId, examType),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: qk.quizzes.byCourse(courseId) })
+    },
+  })
+}
+
+/* ----------------------------------------------------------- attempts v2 */
+
+export function useMyAttempts(params = { page: 0, size: 20 }, fallbackError = 'Σφάλμα φόρτωσης ιστορικού κουίζ') {
+  const { user } = useMe()
+  const q = useQuery({
+    queryKey: qk.attempts.list(params),
+    queryFn: () => attemptsApi.listMine(params),
+    enabled: Boolean(user),
+    placeholderData: (prev) => prev,
+  })
+  return {
+    ...q,
+    attempts: q.data?.content ?? [],
+    page: q.data?.number ?? 0,
+    totalPages: q.data?.totalPages ?? 0,
+    totalElements: q.data?.totalElements ?? 0,
+    error: q.error ? toMessage(q.error, fallbackError) : null,
+  }
+}
+
+export function useMyAttempt(attemptId, fallbackError = 'Σφάλμα φόρτωσης προσπάθειας') {
+  const { user } = useMe()
+  const q = useQuery({
+    queryKey: qk.attempts.detail(attemptId),
+    queryFn: () => attemptsApi.getMine(attemptId),
+    enabled: Boolean(user) && Boolean(attemptId),
+    retry: (count, err) => !isNotFound(err) && err?.response?.status !== 409 && count < 1,
+  })
+  const notFound = isNotFound(q.error)
+  return {
+    ...q,
+    attemptDetail: q.data ?? null,
+    notFound,
+    error: q.error && !notFound ? toMessage(q.error, fallbackError) : null,
+  }
+}
+
+export function useSubmitAttempt() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ attemptId, answers }) => attemptsApi.submit(attemptId, answers),
+    onSuccess: (detail) => {
+      if (detail?.attempt?.attemptId) {
+        qc.setQueryData(qk.attempts.detail(detail.attempt.attemptId), detail)
+      }
+      qc.invalidateQueries({ queryKey: qk.attempts.all })
+      qc.invalidateQueries({ queryKey: qk.community.all })
+    },
+  })
 }
