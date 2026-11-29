@@ -204,7 +204,7 @@ public class QuizAttemptServiceImpl implements QuizAttemptService {
             return new AttemptReviewQuestionDto(q.getId(), q.getTitle(), q.getImageUrl(),
                     Boolean.TRUE.equals(aq.getCorrect()), answers,
                     creator != null ? creator.publicName() : null,
-                    creator != null ? creator.getUsername() : null);
+                    creator != null && creator.isActive() ? creator.getUsername() : null);
         }).toList();
 
         return new AttemptDetailDto(toSummary(attempt), questions);
