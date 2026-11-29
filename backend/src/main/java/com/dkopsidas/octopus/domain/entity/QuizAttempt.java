@@ -82,8 +82,8 @@ public class QuizAttempt {
         return finishedAt != null;
     }
 
-    /** Submitted after the timer ran out. False while unfinished or without a timer. */
+    /** Submitted after the timer ran out plus a 10s grace for latency. False while unfinished or without a timer. */
     public boolean isLate() {
-        return finishedAt != null && expiresAt != null && finishedAt.isAfter(expiresAt);
+        return finishedAt != null && expiresAt != null && finishedAt.isAfter(expiresAt.plusSeconds(10));
     }
 }
