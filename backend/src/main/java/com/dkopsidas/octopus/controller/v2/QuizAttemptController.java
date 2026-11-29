@@ -1,6 +1,7 @@
 package com.dkopsidas.octopus.controller.v2;
 
 import com.dkopsidas.octopus.domain.dto.v2.*;
+import com.dkopsidas.octopus.domain.entity.ExamType;
 import com.dkopsidas.octopus.service.v2.QuizAttemptService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -14,6 +15,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.Instant;
 import java.util.UUID;
 
 @RequiredArgsConstructor
@@ -54,9 +56,16 @@ public class QuizAttemptController {
     @GetMapping(path = "/attempts")
     public ResponseEntity<Page<AttemptSummaryDto>> listMyAttempts(
             @AuthenticationPrincipal Jwt jwt,
+            @RequestParam(required = false) Long courseId,
+            @RequestParam(required = false) ExamType examType,
+            @RequestParam(required = false) Boolean custom,
+            @RequestParam(required = false) Instant from,
+            @RequestParam(required = false) Instant to,
             @PageableDefault(size = 20, sort = "finishedAt", direction = Sort.Direction.DESC) Pageable pageable
     ) {
-        return ResponseEntity.ok(attemptService.listUserAttempts(userId(jwt), pageable));
+        return ResponseEntity.ok(attemptService.listUserAttempts(
+                userId(jwt), courseId, examType, custom, from, to, pageable
+        ));
     }
 
     @GetMapping(path = "/attempts/count")
