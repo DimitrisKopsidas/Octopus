@@ -1,16 +1,14 @@
-// Data + derivation + start-test logic for the CourseStart page. Used by CourseStart.
-import { useEffect, useMemo, useState } from 'react'
+// Data + derivation + v2 start-attempt logic for the CourseStart page. Used by CourseStart.
+import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { questionsApi, extractErrorMessage } from '../lib/api'
+import { attemptsApi, extractErrorMessage } from '../lib/api'
 import { useTestStore } from '../store/testStore'
-import { useCourse, useCourseSettings } from './queries'
+import { useCourse, useCourseQuizzes, useCourseSettings } from './queries'
 import { toast } from '../store/toastStore'
 import t from '../content/courseStart.json'
 
 const TIMER_PRESET_MINUTES = [null, 10, 15, 30]
 
-// All data, derivation and start-test logic for the CourseStart page.
-// Keeps the page itself purely presentational.
 export function useCourseStart(courseId) {
   const navigate = useNavigate()
   const startSession = useTestStore((s) => s.startSession)
@@ -29,49 +27,60 @@ export function useCourseStart(courseId) {
     refetch: refetchSettings,
   } = useCourseSettings(courseId, t.errorLoad)
 
+  const { settings: examSettings } = useCourseSettings(courseId, t.errorLoad, 'EXAM')
+  const { settings: midtermSettings } = useCourseSettings(courseId, t.errorLoad, 'MIDTERM')
+
+  const {
+    quizzes: allQuizzes,
+    error: quizzesError,
+    isPending: quizzesLoading,
+    refetch: refetchQuizzes,
+  } = useCourseQuizzes(courseId, t.errorLoad)
+
   const [activeTab, setActiveTab] = useState('study')
-  const [count, setCount] = useState(10)
-  const [durationSeconds, setDurationSeconds] = useState(null)
+  const [examType, setExamType] = useState('EXAM')
+  const [selectedCount, setSelectedCount] = useState(null)
+  const [selectedDuration, setSelectedDuration] = useState(undefined) // undefined = use course default
   const [starting, setStarting] = useState(false)
 
-  // Completed sets will come from the user model (backend) — interface only for now.
-  const completedSets = {}
+  const error = settingsError || coursesError || quizzesError
+  const loading = !error && (settingsLoading || coursesPending || quizzesLoading)
 
-  // Initialize sandbox defaults once settings arrive
-  useEffect(() => {
-    if (!settings) return
-    const total = settings.totalQuestionCount || 0
-    if (total > 0) setCount(Math.min(10, total))
-    if (settings.defaultTimerMinutes) setDurationSeconds(settings.defaultTimerMinutes * 60)
-  }, [settings])
-
-  // Page-load error (settings/courses) hides the page; an action error (failing
-  // to fetch questions on start) is shown as a toast so the page stays usable.
-  const error = settingsError || coursesError
-  const loading = !error && (settingsLoading || coursesPending)
-
-  const max = settings?.totalQuestionCount || 0
+  const totalCourseQuestions = settings?.totalQuestionCount || 0
   const SET_SIZE = settings?.setQuestionCount || 25
-  const canStart = max > 0 && count >= 1 && count <= max
-  const totalSets = Math.ceil(max / SET_SIZE)
 
-  const sets = useMemo(
-    () =>
-      Array.from({ length: totalSets }, (_, i) => ({
-        index: i,
-        start: i * SET_SIZE + 1,
-        end: Math.min((i + 1) * SET_SIZE, max),
-        count: Math.min(SET_SIZE, max - i * SET_SIZE),
-      })),
-    [totalSets, SET_SIZE, max]
+  const examMax = examSettings?.totalQuestionCount ?? totalCourseQuestions
+  const midtermMax = midtermSettings?.totalQuestionCount ?? 0
+
+  const activeQuizzes = useMemo(
+    () => allQuizzes.filter((q) => q.questionCount > 0),
+    [allQuizzes]
   )
 
-  const coveragePercentage = useMemo(() => {
-    if (max === 0) return 0
-    let covered = 0
-    sets.forEach((s) => { if (completedSets[s.index]) covered += s.count })
-    return Math.round((covered / max) * 100)
-  }, [sets, max])
+  const hasMidterm = useMemo(
+    () => midtermMax > 0 || activeQuizzes.some((q) => q.examType === 'MIDTERM'),
+    [midtermMax, activeQuizzes]
+  )
+
+  const quizzes = useMemo(
+    () => activeQuizzes.filter((q) => q.examType === examType),
+    [activeQuizzes, examType]
+  )
+
+  const sandboxMax = examType === 'MIDTERM' ? midtermMax : examMax
+  const defaultCount = sandboxMax > 0 ? Math.min(10, sandboxMax) : 0
+  const count =
+    selectedCount == null
+      ? defaultCount
+      : Math.min(Math.max(1, selectedCount), Math.max(1, sandboxMax))
+
+  const defaultDurationSeconds = settings?.defaultTimerMinutes
+    ? settings.defaultTimerMinutes * 60
+    : null
+  const durationSeconds =
+    selectedDuration === undefined ? defaultDurationSeconds : selectedDuration
+
+  const canStart = sandboxMax > 0 && count >= 1 && count <= sandboxMax
 
   const timerOptions = useMemo(() => {
     const minutesSet = new Set(TIMER_PRESET_MINUTES)
@@ -87,19 +96,33 @@ export function useCourseStart(courseId) {
     }))
   }, [settings])
 
+  function handleExamTypeChange(nextType) {
+    setExamType(nextType)
+    setSelectedCount(null)
+  }
+
   async function handleStart() {
     if (!canStart || starting) return
     setStarting(true)
     try {
-      const questions = await questionsApi.byRandomCount(courseId, count)
-      startSession({
-        courseId: Number(courseId),
-        courseName: course?.name || t.fallbackTitle.replace('{courseId}', courseId),
+      const timerMinutes = durationSeconds ? Math.round(durationSeconds / 60) : null
+      const started = await attemptsApi.startCustom(courseId, {
+        examType,
         count,
+        timerMinutes,
+      })
+      startSession({
+        attemptId: started.attemptId,
+        quizId: null,
+        courseId: started.courseId,
+        courseName: course?.name || t.fallbackTitle.replace('{courseId}', courseId),
+        examType: started.examType,
+        setNum: null,
+        nextQuizId: null,
+        count: started.questions.length,
         durationSeconds,
-        order: 'random',
-        questions,
-        setIndex: null,
+        expiresAt: started.expiresAt,
+        questions: started.questions,
       })
       navigate(`/test/${courseId}`)
     } catch (err) {
@@ -108,23 +131,30 @@ export function useCourseStart(courseId) {
     }
   }
 
-  async function handleStartSet(set) {
+  async function handleStartQuiz(quiz) {
     if (starting) return
     setStarting(true)
     try {
-      const questions = await questionsApi.bySetNum(courseId, set.index)
-      const timerSec = settings?.defaultTimerMinutes
-        ? settings.defaultTimerMinutes * 60
-        : null
+      const timerMinutes = settings?.defaultTimerMinutes || null
+      const timerSec = timerMinutes ? timerMinutes * 60 : null
+      const started = await attemptsApi.startQuiz(
+        quiz.id,
+        timerMinutes ? { timerMinutes } : {}
+      )
+      const idx = quizzes.findIndex((q) => q.id === quiz.id)
+      const nextQuizId = idx >= 0 && idx + 1 < quizzes.length ? quizzes[idx + 1].id : null
       startSession({
-        courseId: Number(courseId),
+        attemptId: started.attemptId,
+        quizId: quiz.id,
+        courseId: started.courseId,
         courseName: course?.name || t.fallbackTitle.replace('{courseId}', courseId),
-        count: set.count,
+        examType: started.examType,
+        setNum: started.setNum,
+        nextQuizId,
+        count: started.questions.length,
         durationSeconds: timerSec,
-        order: 'sequential',
-        questions,
-        setIndex: set.index,
-        totalSets,
+        expiresAt: started.expiresAt,
+        questions: started.questions,
       })
       navigate(`/test/${courseId}`)
     } catch (err) {
@@ -133,11 +163,10 @@ export function useCourseStart(courseId) {
     }
   }
 
-  // Background refetch: ErrorState stays mounted (spinner on its button) instead
-  // of collapsing back to skeletons.
   function onRetry() {
     refetchCourses()
     refetchSettings()
+    refetchQuizzes()
   }
 
   return {
@@ -148,20 +177,21 @@ export function useCourseStart(courseId) {
     onRetry,
     activeTab,
     setActiveTab,
-    max,
+    examType,
+    setExamType: handleExamTypeChange,
+    hasMidterm,
+    totalCourseQuestions,
     SET_SIZE,
-    totalSets,
-    sets,
-    coveragePercentage,
-    completedSets,
+    quizzes,
+    sandboxMax,
     count,
-    setCount,
+    setCount: setSelectedCount,
     durationSeconds,
-    setDurationSeconds,
+    setDurationSeconds: setSelectedDuration,
     timerOptions,
     canStart,
     starting,
     handleStart,
-    handleStartSet,
+    handleStartQuiz,
   }
 }

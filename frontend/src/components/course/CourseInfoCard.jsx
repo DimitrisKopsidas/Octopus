@@ -5,7 +5,7 @@ import InfoRow from './InfoRow'
 import { formatLastUpdated } from '../../lib/dates'
 import t from '../../content/courseStart.json'
 
-function CourseInfoCard({ course, questionCount, isFavorite = false, isPassed = false }) {
+function CourseInfoCard({ course, questionCount, attemptsCount = null, isFavorite = false, isPassed = false }) {
   return (
     <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
       <header className="px-5 py-3 border-b border-slate-200 dark:border-slate-800">
@@ -19,6 +19,13 @@ function CourseInfoCard({ course, questionCount, isFavorite = false, isPassed = 
             {questionCount}
           </span>
         </InfoRow>
+        {attemptsCount != null && (
+          <InfoRow label={t.info.attemptsCount}>
+            <span className="font-semibold text-slate-900 dark:text-slate-200 tabular-nums">
+              {attemptsCount}
+            </span>
+          </InfoRow>
+        )}
         {/* <InfoRow label={t.info.coverage}>
           <span className="font-semibold text-brand-600 dark:text-brand-400 tabular-nums">
             {coverage}%

@@ -6,10 +6,12 @@ import com.dkopsidas.octopus.domain.entity.*;
 import com.dkopsidas.octopus.repository.*;
 import com.dkopsidas.octopus.security.audit.AuditEvent;
 import com.dkopsidas.octopus.service.BadgeEvaluationService;
+import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -152,6 +154,7 @@ public class QuizAttemptServiceImpl implements QuizAttemptService {
         }
         attempt.setCorrectCount(correctCount);
         attempt.setFinishedAt(now);
+        attemptRepository.saveAndFlush(attempt);
 
         if (attempt.getUser() != null) {
             badgeEvaluationService.evaluateQuizMilestones(attempt.getUser().getId());
@@ -175,8 +178,39 @@ public class QuizAttemptServiceImpl implements QuizAttemptService {
 
     @Override
     @Transactional(readOnly = true)
-    public Page<AttemptSummaryDto> listUserAttempts(UUID userId, Pageable pageable) {
-        return attemptRepository.findByUserIdAndFinishedAtIsNotNull(userId, pageable).map(this::toSummary);
+    public Page<AttemptSummaryDto> listUserAttempts(
+            UUID userId,
+            Long courseId,
+            ExamType examType,
+            Boolean custom,
+            Instant from,
+            Instant to,
+            Pageable pageable
+    ) {
+        Specification<QuizAttempt> spec = (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            predicates.add(cb.equal(root.get("user").get("id"), userId));
+            predicates.add(cb.isNotNull(root.get("finishedAt")));
+            if (courseId != null) {
+                predicates.add(cb.equal(root.get("course").get("id"), courseId));
+            }
+            if (examType != null) {
+                predicates.add(cb.equal(root.get("examType"), examType));
+            }
+            if (custom != null) {
+                predicates.add(Boolean.TRUE.equals(custom)
+                        ? cb.isNull(root.get("setNum"))
+                        : cb.isNotNull(root.get("setNum")));
+            }
+            if (from != null) {
+                predicates.add(cb.greaterThanOrEqualTo(root.get("finishedAt"), from));
+            }
+            if (to != null) {
+                predicates.add(cb.lessThanOrEqualTo(root.get("finishedAt"), to));
+            }
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
+        return attemptRepository.findAll(spec, pageable).map(this::toSummary);
     }
 
     @Override

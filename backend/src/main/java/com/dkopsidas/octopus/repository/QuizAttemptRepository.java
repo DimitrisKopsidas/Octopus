@@ -3,15 +3,21 @@ package com.dkopsidas.octopus.repository;
 import com.dkopsidas.octopus.domain.entity.QuizAttempt;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.Optional;
 import java.util.UUID;
 
-public interface QuizAttemptRepository extends JpaRepository<QuizAttempt, UUID> {
+public interface QuizAttemptRepository extends JpaRepository<QuizAttempt, UUID>, JpaSpecificationExecutor<QuizAttempt> {
+
+    @Override
+    @EntityGraph(attributePaths = {"course"})
+    Page<QuizAttempt> findAll(Specification<QuizAttempt> spec, Pageable pageable);
 
     @EntityGraph(attributePaths = {"course"})
     Page<QuizAttempt> findByUserIdAndFinishedAtIsNotNull(UUID userId, Pageable pageable);

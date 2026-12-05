@@ -11,8 +11,19 @@ function QuestionCard({ index, question, onEdit, onDelete, deleting }) {
           <span className="text-slate-400 dark:text-slate-500 mr-2">{index}.</span>
           {question.title}
         </h3>
-        <div className="mt-2 flex items-center justify-between gap-3">
-          <QuestionAuthor name={question.createdByName} username={question.createdByUsername} />
+        <div className="mt-2 flex items-center justify-between gap-3 flex-wrap">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span
+              className={`text-[11px] font-semibold px-2 py-0.5 rounded ${
+                question.examType === 'MIDTERM'
+                  ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200/70 dark:border-amber-900/60'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              {question.examType === 'MIDTERM' ? 'Πρόοδος' : 'Τελική Εξέταση'}
+            </span>
+            <QuestionAuthor name={question.createdByName} username={question.createdByUsername} />
+          </div>
           <div className="flex items-center gap-1">
             <button
               type="button"

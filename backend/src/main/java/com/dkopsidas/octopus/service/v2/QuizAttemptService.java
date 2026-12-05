@@ -6,9 +6,11 @@ import com.dkopsidas.octopus.domain.dto.v2.StartCustomAttemptRequestDto;
 import com.dkopsidas.octopus.domain.dto.v2.SubmitAttemptRequestDto;
 
 import com.dkopsidas.octopus.domain.dto.v2.AttemptSummaryDto;
+import com.dkopsidas.octopus.domain.entity.ExamType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
+import java.time.Instant;
 import java.util.UUID;
 
 public interface QuizAttemptService {
@@ -19,7 +21,15 @@ public interface QuizAttemptService {
 
     AttemptDetailDto submit(UUID attemptId, SubmitAttemptRequestDto dto, UUID userId);
 
-    Page<AttemptSummaryDto> listUserAttempts(UUID userId, Pageable pageable);
+    Page<AttemptSummaryDto> listUserAttempts(
+            UUID userId,
+            Long courseId,
+            ExamType examType,
+            Boolean custom,
+            Instant from,
+            Instant to,
+            Pageable pageable
+    );
 
     AttemptDetailDto getUserAttempt(UUID attemptId, UUID userId);
 

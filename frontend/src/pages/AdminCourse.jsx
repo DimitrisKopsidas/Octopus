@@ -1,8 +1,8 @@
 // Admin page for one course: question list + create/edit/delete + settings modals. Route: /admin/courses/:courseId
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { extractErrorMessage } from '../lib/api'
-import { useCourse, useCourseQuestions, useDeleteQuestion } from '../hooks/queries'
+import { useCourse, useCourseQuestions, useCourseQuizzes, useDeleteQuestion } from '../hooks/queries'
 import Modal from '../components/ui/Modal'
 import ConfirmModal from '../components/ui/ConfirmModal'
 import BackButton from '../components/ui/BackButton'
@@ -12,6 +12,7 @@ import QuestionCard from '../components/question/QuestionCard'
 import QuestionCardSkeleton from '../components/question/QuestionCardSkeleton'
 import ErrorState from '../components/ui/ErrorState'
 import CourseSettingsForm from '../components/course/CourseSettingsForm'
+import AdminQuizzesPanel from '../components/course/AdminQuizzesPanel'
 import { toast } from '../store/toastStore'
 import t from '../content/adminCourse.json'
 
@@ -25,6 +26,7 @@ function AdminCourse() {
     isPending,
     refetch: retryQuestions,
   } = useCourseQuestions(courseId, t.errorFallback)
+  const { quizzes } = useCourseQuizzes(courseId)
 
   // Deleting invalidates the question list, settingsInfo and the with-content
   // set in one place — see useInvalidateCourseContent in hooks/queries.js.
@@ -33,11 +35,22 @@ function AdminCourse() {
 
   const loading = isPending && !error
 
+  const [activeTab, setActiveTab] = useState('questions') // 'questions' | 'quizzes'
+  const [examFilter, setExamFilter] = useState('ALL') // 'ALL' | 'EXAM' | 'MIDTERM'
   const [modalState, setModalState] = useState({ open: false, editing: null })
   const [settingsOpen, setSettingsOpen] = useState(false)
   // Create modal shows either the single-question form or the JSON import.
   const [createMode, setCreateMode] = useState('form')
   const [deleteTarget, setDeleteTarget] = useState(null)
+
+  const hasMidtermQuestions = useMemo(
+    () => questions.some((q) => q.examType === 'MIDTERM'),
+    [questions]
+  )
+  const visibleQuestions = useMemo(
+    () => (examFilter === 'ALL' ? questions : questions.filter((q) => (q.examType || 'EXAM') === examFilter)),
+    [questions, examFilter]
+  )
 
   const openCreate = () => { setCreateMode('form'); setModalState({ open: true, editing: null }) }
   const openEdit = (question) => setModalState({ open: true, editing: question })
@@ -97,35 +110,96 @@ function AdminCourse() {
         </div>
       </div>
 
-      {loading && (
-        <div role="status" aria-label={t.loading} className="space-y-4">
-          {Array.from({ length: 3 }).map((_, i) => <QuestionCardSkeleton key={i} />)}
+      {/* Section tabs: Questions | Quiz Sets */}
+      <div className="mb-6 flex items-center justify-between gap-3 flex-wrap border-b border-slate-200 dark:border-slate-800 pb-3">
+        <div className="flex gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-950">
+          <button
+            type="button"
+            onClick={() => setActiveTab('questions')}
+            className={`px-4 py-2 text-sm font-medium rounded-md transition-colors ${
+              activeTab === 'questions'
+                ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-sm'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+            }`}
+          >
+            Ερωτήσεις ({questions.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('quizzes')}
+            className={`px-4 py-2 text-sm font-medium rounded-md transition-colors ${
+              activeTab === 'quizzes'
+                ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-sm'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+            }`}
+          >
+            Σετ Κουίζ ({quizzes.length})
+          </button>
         </div>
-      )}
 
-      {error && !loading && (
-        <ErrorState message={error} onRetry={retryQuestions} />
-      )}
-
-      {!loading && !error && questions.length === 0 && (
-        <div className="rounded-lg bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center">
-          <p className="text-slate-600 dark:text-slate-400 mb-1">{t.empty.title}</p>
-          <p className="text-sm text-slate-500 dark:text-slate-500">{t.empty.hint}</p>
-        </div>
-      )}
-
-      <div className="space-y-4">
-        {questions.map((q, idx) => (
-          <QuestionCard
-            key={q.id}
-            index={idx + 1}
-            question={q}
-            onEdit={() => openEdit(q)}
-            onDelete={() => requestDelete(q)}
-            deleting={deleting && deleteTarget?.id === q.id}
-          />
-        ))}
+        {activeTab === 'questions' && hasMidtermQuestions && (
+          <div className="flex gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-950 text-xs font-medium">
+            {[
+              { id: 'ALL', label: 'Όλες' },
+              { id: 'EXAM', label: 'Τελική' },
+              { id: 'MIDTERM', label: 'Πρόοδος' },
+            ].map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setExamFilter(f.id)}
+                className={`px-3 py-1.5 rounded-md transition-colors ${
+                  examFilter === f.id
+                    ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-sm'
+                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
+
+      {activeTab === 'quizzes' ? (
+        <AdminQuizzesPanel
+          courseId={courseId}
+          questions={questions}
+          questionSetSize={course?.questionSetSize}
+        />
+      ) : (
+        <>
+          {loading && (
+            <div role="status" aria-label={t.loading} className="space-y-4">
+              {Array.from({ length: 3 }).map((_, i) => <QuestionCardSkeleton key={i} />)}
+            </div>
+          )}
+
+          {error && !loading && (
+            <ErrorState message={error} onRetry={retryQuestions} />
+          )}
+
+          {!loading && !error && visibleQuestions.length === 0 && (
+            <div className="rounded-lg bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center">
+              <p className="text-slate-600 dark:text-slate-400 mb-1">{t.empty.title}</p>
+              <p className="text-sm text-slate-500 dark:text-slate-500">{t.empty.hint}</p>
+            </div>
+          )}
+
+          <div className="space-y-4">
+            {visibleQuestions.map((q, idx) => (
+              <QuestionCard
+                key={q.id}
+                index={idx + 1}
+                question={q}
+                onEdit={() => openEdit(q)}
+                onDelete={() => requestDelete(q)}
+                deleting={deleting && deleteTarget?.id === q.id}
+              />
+            ))}
+          </div>
+        </>
+      )}
 
       <Modal
         open={modalState.open}

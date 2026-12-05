@@ -38,6 +38,7 @@ export function useQuestionForm({ courseId, initialQuestion, onCreated, onUpdate
   const { user: me } = useMe()
 
   const [questionType, setQuestionType] = useState(detectType(initialQuestion))
+  const [examType, setExamType] = useState(initialQuestion?.examType || 'EXAM')
   const [title, setTitle] = useState(initialQuestion?.title || '')
   const [answers, setAnswers] = useState(
     initialQuestion
@@ -160,6 +161,7 @@ export function useQuestionForm({ courseId, initialQuestion, onCreated, onUpdate
             title: title.trim(),
             answers: answersPayload,
             imageUrl: existingImageUrl,
+            examType,
           },
           imageFile,
           hadImage: Boolean(initialQuestion.imageUrl),
@@ -173,6 +175,7 @@ export function useQuestionForm({ courseId, initialQuestion, onCreated, onUpdate
             title: title.trim(),
             courseId: Number(courseId),
             answers: answersPayload,
+            examType,
           },
           imageFile,
         })
@@ -190,6 +193,7 @@ export function useQuestionForm({ courseId, initialQuestion, onCreated, onUpdate
   return {
     isEdit,
     questionType, switchType,
+    examType, setExamType,
     title, setTitle,
     answers, updateAnswer, addAnswer, removeAnswer, canAdd, canRemove,
     correctSet, toggleCorrect, selectTfCorrect,
