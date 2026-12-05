@@ -16,6 +16,7 @@ public record UserResponseDto(
         String publicName,
         UserRole role,
         boolean active,
+        boolean superAdmin,
         Instant created,
         Instant updated
 ) {}

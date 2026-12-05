@@ -41,6 +41,7 @@ public class UserMapperImpl implements UserMapper {
                 user.publicName(),
                 user.getRole(),
                 user.isActive(),
+                user.isSuperAdmin(),
                 user.getCreated(),
                 user.getUpdated()
         );

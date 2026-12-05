@@ -154,6 +154,7 @@ public class QuizAttemptServiceImpl implements QuizAttemptService {
         }
         attempt.setCorrectCount(correctCount);
         attempt.setFinishedAt(now);
+        attemptRepository.saveAndFlush(attempt);
 
         if (attempt.getUser() != null) {
             badgeEvaluationService.evaluateQuizMilestones(attempt.getUser().getId());
