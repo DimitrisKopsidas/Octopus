@@ -2,7 +2,7 @@
 import { useParams } from 'react-router-dom'
 import { GraduationCap, CheckCircle2 } from 'lucide-react'
 import { useCourseStart } from '../hooks/useCourseStart'
-import { useMe, useCourseProgress, useToggleFavoriteCourse, useTogglePassedCourse } from '../hooks/queries'
+import { useMe, useCourseProgress, useToggleFavoriteCourse, useTogglePassedCourse, useCourseAttemptsCount } from '../hooks/queries'
 import { toast } from '../store/toastStore'
 import BackButton from '../components/ui/BackButton'
 import CourseStartSkeleton from '../components/course/CourseStartSkeleton'
@@ -20,6 +20,7 @@ function CourseStart() {
   const { courseId } = useParams()
   const { user } = useMe()
   const { progress } = useCourseProgress(courseId)
+  const attemptsCount = useCourseAttemptsCount(courseId)
   const toggleFavorite = useToggleFavoriteCourse()
   const togglePassed = useTogglePassedCourse()
 
@@ -153,7 +154,7 @@ function CourseStart() {
               <CourseInfoCard
                 course={course}
                 questionCount={totalCourseQuestions}
-                coverage={0}
+                attemptsCount={attemptsCount}
                 isFavorite={isFavorite}
                 isPassed={isPassed}
               />

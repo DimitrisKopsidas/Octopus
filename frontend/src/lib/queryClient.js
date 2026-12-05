@@ -52,9 +52,6 @@ export const qk = {
     count: () => ['attempts', 'count'],
     courseCount: (courseId) => ['attempts', 'count', String(courseId)],
   },
-  bundles: {
-    count: () => ['bundles', 'count'],
-  },
   auth: {
     // The logged-in user. Login and logout invalidate this key; everything that
     // needs to know "who am I" reads it instead of keeping its own copy.

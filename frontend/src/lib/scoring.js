@@ -3,7 +3,7 @@
 // In v2, the backend sends `question.multiSelect` (without exposing `isCorrect`).
 // Study mode still has `isCorrect`, so we fall back to counting correct answers.
 
-export function getCorrectAnswerIds(question) {
+function getCorrectAnswerIds(question) {
   return (question?.answers || []).filter((a) => a.isCorrect).map((a) => a.id)
 }
 

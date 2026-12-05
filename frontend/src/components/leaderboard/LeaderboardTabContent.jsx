@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useRef } from 'react'
+import { useState, useMemo, useRef } from 'react'
 import { BookOpen } from 'lucide-react'
 import {
   useLeaderboardUsersAvg,
@@ -19,7 +19,10 @@ import t from '../../content/leaderboard.json'
 
 function LeaderboardTabContent({ activeTab, selectedCourseId }) {
   const { user } = useMe()
-  const [page, setPage] = useState(1)
+  const tabKey = `${activeTab}:${selectedCourseId}`
+  const [pageState, setPageState] = useState({ key: tabKey, page: 1 })
+  const page = pageState.key === tabKey ? pageState.page : 1
+  const setPage = (next) => setPageState({ key: tabKey, page: next })
   const listRef = useRef(null)
 
   const usersAvgQuery = useLeaderboardUsersAvg()
@@ -27,11 +30,6 @@ function LeaderboardTabContent({ activeTab, selectedCourseId }) {
   const popularQuery = useLeaderboardPopularCourses()
   const coursesAvgQuery = useLeaderboardCoursesAvg()
   const helpersQuery = useLeaderboardHelpersTotalQuestions()
-
-  // Reset page when switching tab or changing selected course
-  useEffect(() => {
-    setPage(1)
-  }, [activeTab, selectedCourseId])
 
   const currentQuery = useMemo(() => {
     switch (activeTab) {

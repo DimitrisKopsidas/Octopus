@@ -131,6 +131,40 @@ function AttemptDetail() {
     }
   }
 
+  async function handleRedoCustom() {
+    if (attempt.setNum != null || restarting) return
+    setRestarting(true)
+    try {
+      let timerMinutes = null
+      if (attempt.startedAt && attempt.expiresAt) {
+        const mins = Math.round((new Date(attempt.expiresAt) - new Date(attempt.startedAt)) / 60000)
+        if (mins >= 1) timerMinutes = Math.min(600, mins)
+      }
+      const started = await attemptsApi.startCustom(attempt.courseId, {
+        examType: attempt.examType,
+        count: Math.max(1, attempt.questionCount),
+        timerMinutes,
+      })
+      startSession({
+        attemptId: started.attemptId,
+        quizId: null,
+        courseId: started.courseId,
+        courseName: attempt.courseName,
+        examType: started.examType,
+        setNum: null,
+        nextQuizId: null,
+        count: started.questions.length,
+        durationSeconds: timerMinutes ? timerMinutes * 60 : null,
+        expiresAt: started.expiresAt,
+        questions: started.questions,
+      })
+      navigate(`/test/${attempt.courseId}`)
+    } catch (err) {
+      toast.error(extractErrorMessage(err, 'Σφάλμα επανεκκίνησης'))
+      setRestarting(false)
+    }
+  }
+
   return (
     <div>
       <div className="mb-6">
@@ -171,7 +205,7 @@ function AttemptDetail() {
           >
             Σελίδα Μαθήματος
           </Link>
-          {attempt.quizId && (
+          {attempt.quizId ? (
             <button
               type="button"
               onClick={handleRedoQuiz}
@@ -179,6 +213,15 @@ function AttemptDetail() {
               className="px-4 py-2 rounded-md bg-brand-600 hover:bg-brand-700 disabled:opacity-50 text-white font-medium text-sm shadow-sm transition-colors"
             >
               {restarting ? 'Φόρτωση…' : t.redoSet}
+            </button>
+          ) : attempt.setNum == null && (
+            <button
+              type="button"
+              onClick={handleRedoCustom}
+              disabled={restarting}
+              className="px-4 py-2 rounded-md bg-brand-600 hover:bg-brand-700 disabled:opacity-50 text-white font-medium text-sm shadow-sm transition-colors"
+            >
+              {restarting ? 'Φόρτωση…' : t.tryAgain}
             </button>
           )}
         </div>
