@@ -113,7 +113,6 @@ public class SecurityConfig {
                                 "/api/v1/auth/logout",
                                 "/api/v1/logs/audit",
                                 "/api/v1/logs/crash",
-                                "/api/v1/bundles/**",
                                 "/api/v2/quizzes/*/attempts",
                                 "/api/v2/courses/*/attempts",
                                 "/api/v2/attempts/*/submit"
@@ -124,7 +123,6 @@ public class SecurityConfig {
                                 "/images/**",
                                 "/api/v1/courses/**",
                                 "/api/v1/questions/**",
-                                "/api/v1/bundles/**",
                                 "/api/v1/community/**",
                                 "/api/v1/users/count/active",
                                 "/api/v1/readyz",
