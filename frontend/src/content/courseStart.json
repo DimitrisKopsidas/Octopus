@@ -72,6 +72,7 @@
   "info": {
     "title": "📊 Πληροφορίες μαθήματος",
     "availableQuestions": "Διαθέσιμες ερωτήσεις",
+    "attemptsCount": "Ολοκληρωμένα quiz",
     "coverage": "Κάλυψη content",
     "code": "Κωδικός μαθήματος",
     "semester": "Εξάμηνο",

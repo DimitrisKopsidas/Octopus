@@ -6,12 +6,15 @@ function CourseSearchCombobox({
   courses,
   selectedCourseId,
   onSelectCourse,
-  coursesWithQuizzesSet,
+  coursesWithQuizzesSet = null,
+  allowClear = false,
+  placeholder = t.courseSelect.placeholder,
 }) {
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
   const [filterWithDataOnly, setFilterWithDataOnly] = useState(false)
   const containerRef = useRef(null)
+  const hasQuizDataFeature = coursesWithQuizzesSet != null
 
   // Close on outside click
   useEffect(() => {
@@ -37,10 +40,11 @@ function CourseSearchCombobox({
         String(c.semester).includes(q) ||
         `${c.semester}ο`.includes(q)
 
-      const matchData = !filterWithDataOnly || coursesWithQuizzesSet.has(c.name)
+      const matchData =
+        !hasQuizDataFeature || !filterWithDataOnly || coursesWithQuizzesSet.has(c.name)
       return matchSearch && matchData
     })
-  }, [courses, search, filterWithDataOnly, coursesWithQuizzesSet])
+  }, [courses, search, filterWithDataOnly, coursesWithQuizzesSet, hasQuizDataFeature])
 
   return (
     <div ref={containerRef} className="relative w-full">
@@ -56,12 +60,12 @@ function CourseSearchCombobox({
           </div>
           <div className="min-w-0">
             <p className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
-              {selectedCourse ? selectedCourse.name : t.courseSelect.placeholder}
+              {selectedCourse ? selectedCourse.name : placeholder}
             </p>
             {selectedCourse && (
               <p className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-2 mt-0.5">
                 <span>{selectedCourse.semester}ο εξάμηνο</span>
-                {coursesWithQuizzesSet.has(selectedCourse.name) && (
+                {hasQuizDataFeature && coursesWithQuizzesSet.has(selectedCourse.name) && (
                   <span className="text-amber-500 dark:text-amber-400 font-semibold text-[11px]">
                     ★ Έχει δεδομένα
                   </span>
@@ -71,13 +75,36 @@ function CourseSearchCombobox({
           </div>
         </div>
 
-        {/* Dedicated arrow container with generous spacing and rotation */}
-        <div className="flex items-center justify-center w-8 h-8 rounded-lg text-slate-400 group-hover:text-slate-600 dark:group-hover:text-slate-200 shrink-0 transition-colors ml-2">
-          <ChevronDown
-            className={`w-5 h-5 transition-transform duration-200 ${
-              open ? 'rotate-180 text-brand-600 dark:text-brand-400' : ''
-            }`}
-          />
+        {/* Dedicated arrow + optional clear button */}
+        <div className="flex items-center gap-1 shrink-0 ml-2">
+          {allowClear && selectedCourse && (
+            <span
+              role="button"
+              tabIndex={0}
+              aria-label="Καθαρισμός μαθήματος"
+              onClick={(e) => {
+                e.stopPropagation()
+                onSelectCourse('')
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.stopPropagation()
+                  e.preventDefault()
+                  onSelectCourse('')
+                }
+              }}
+              className="flex items-center justify-center w-7 h-7 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors"
+            >
+              <X className="w-4 h-4" />
+            </span>
+          )}
+          <div className="flex items-center justify-center w-8 h-8 rounded-lg text-slate-400 group-hover:text-slate-600 dark:group-hover:text-slate-200 transition-colors">
+            <ChevronDown
+              className={`w-5 h-5 transition-transform duration-200 ${
+                open ? 'rotate-180 text-brand-600 dark:text-brand-400' : ''
+              }`}
+            />
+          </div>
         </div>
       </button>
 
@@ -107,36 +134,57 @@ function CourseSearchCombobox({
               )}
             </div>
 
-            {/* Quick Filter Pills */}
-            <div className="flex items-center gap-1.5 pt-0.5">
-              <button
-                type="button"
-                onClick={() => setFilterWithDataOnly(false)}
-                className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                  !filterWithDataOnly
-                    ? 'bg-brand-600 text-white shadow-sm'
-                    : 'bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                }`}
-              >
-                Όλα ({courses.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setFilterWithDataOnly(true)}
-                className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center gap-1 ${
-                  filterWithDataOnly
-                    ? 'bg-amber-500 text-white shadow-sm'
-                    : 'bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                }`}
-              >
-                <span>★ Μόνο με δεδομένα</span>
-                <span>({coursesWithQuizzesSet.size})</span>
-              </button>
-            </div>
+            {/* Quick Filter Pills (leaderboard only) */}
+            {hasQuizDataFeature && (
+              <div className="flex items-center gap-1.5 pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => setFilterWithDataOnly(false)}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                    !filterWithDataOnly
+                      ? 'bg-brand-600 text-white shadow-sm'
+                      : 'bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  }`}
+                >
+                  Όλα ({courses.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFilterWithDataOnly(true)}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center gap-1 ${
+                    filterWithDataOnly
+                      ? 'bg-amber-500 text-white shadow-sm'
+                      : 'bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <span>★ Μόνο με δεδομένα</span>
+                  <span>({coursesWithQuizzesSet.size})</span>
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Courses List with dark scrollbar */}
-          <ul className="max-h-64 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/60 p-1">
+          <ul className="max-h-56 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/60 p-1">
+            {allowClear && !search.trim() && (
+              <li>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSelectCourse('')
+                    setOpen(false)
+                  }}
+                  className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-left text-sm transition-colors cursor-pointer ${
+                    !selectedCourseId
+                      ? 'bg-brand-50/80 dark:bg-brand-950/40 text-brand-700 dark:text-brand-300 font-semibold'
+                      : 'hover:bg-slate-100/70 dark:hover:bg-slate-800/50 text-slate-700 dark:text-slate-300'
+                  }`}
+                >
+                  <span>{placeholder}</span>
+                  {!selectedCourseId && <Check className="w-4 h-4 text-brand-600 dark:text-brand-400" />}
+                </button>
+              </li>
+            )}
             {filteredCourses.length === 0 ? (
               <li className="py-8 text-center text-xs sm:text-sm text-slate-500 dark:text-slate-400">
                 Δεν βρέθηκε μάθημα που να ταιριάζει στην αναζήτηση.
@@ -144,7 +192,7 @@ function CourseSearchCombobox({
             ) : (
               filteredCourses.map((c) => {
                 const isSelected = String(c.id) === String(selectedCourseId)
-                const hasQuizzes = coursesWithQuizzesSet.has(c.name)
+                const hasQuizzes = hasQuizDataFeature && coursesWithQuizzesSet.has(c.name)
 
                 return (
                   <li key={c.id}>

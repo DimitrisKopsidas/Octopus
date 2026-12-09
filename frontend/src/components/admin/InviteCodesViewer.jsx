@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import useBodyScrollLock from '../../hooks/useBodyScrollLock'
 import { Plus, ChevronDown, Search, RotateCw, Loader2, KeyRound } from 'lucide-react'
-import { useInviteCodes, useGenerateInviteCode, useDeleteInviteCode } from '../../hooks/queries'
+import { useMe, useInviteCodes, useGenerateInviteCode, useDeleteInviteCode } from '../../hooks/queries'
 import { toast } from '../../store/toastStore'
 import ConfirmModal from '../ui/ConfirmModal'
 import t from '../../content/inviteCodes.json'
@@ -34,6 +34,9 @@ export default function InviteCodesViewer() {
   const [modalCustomCode, setModalCustomCode] = useState('')
   const [copiedId, setCopiedId] = useState(null)
   const [deleteTarget, setDeleteTarget] = useState(null)
+
+  const { user: me } = useMe()
+  const isSuperAdmin = Boolean(me?.superAdmin)
 
   const size = 15
   const { codes, totalPages, totalElements, isPending, isFetching, error, refetch } = useInviteCodes({
@@ -272,7 +275,7 @@ export default function InviteCodesViewer() {
                         >
                           {copiedId === item.id ? '✓ Αντιγράφηκε' : '📋 Αντιγραφή'}
                         </button>
-                        {!isUsed && (
+                        {!isUsed && (item.targetRole !== 'ADMIN' || isSuperAdmin) && (
                           <button
                             type="button"
                             onClick={() => setDeleteTarget(item)}
@@ -360,8 +363,10 @@ export default function InviteCodesViewer() {
                   </button>
                   <button
                     type="button"
+                    disabled={!isSuperAdmin}
+                    title={!isSuperAdmin ? 'Μόνο Super Admin μπορεί να δημιουργήσει κωδικούς ADMIN' : undefined}
                     onClick={() => setModalRole('ADMIN')}
-                    className={`py-2.5 px-3 rounded-xl border-2 font-semibold text-sm transition-all flex items-center justify-center gap-2 ${
+                    className={`py-2.5 px-3 rounded-xl border-2 font-semibold text-sm transition-all flex items-center justify-center gap-2 disabled:opacity-45 disabled:cursor-not-allowed ${
                       modalRole === 'ADMIN'
                         ? 'border-amber-500 bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300'
                         : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300'

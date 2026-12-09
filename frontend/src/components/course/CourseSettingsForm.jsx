@@ -50,7 +50,7 @@ function CourseSettingsForm({ course, onSaved, onCancel }) {
             className="w-full px-3.5 py-2.5 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-transparent [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
           />
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5">
-            Πόσες ερωτήσεις περιέχει κάθε σετ στη Συστηματική Μελέτη. Συνήθως ίσο με τον αριθμό ερωτήσεων της εξέτασης.
+            Προτεινόμενο μέγεθος για την «Αυτόματη δημιουργία σετ» και τη σελιδοποίηση της Μελέτης Content. Συνήθως ίσο με τον αριθμό ερωτήσεων της εξέτασης.
           </p>
         </section>
 

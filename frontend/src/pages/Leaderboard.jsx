@@ -1,5 +1,5 @@
 // Leaderboard & Analytics page. Route: /leaderboard
-import { useState, useMemo, useEffect } from 'react'
+import { useState, useMemo } from 'react'
 import {
   Trophy,
   Medal,
@@ -54,20 +54,17 @@ function LeaderboardBoard() {
     })
   }, [courses, coursesWithQuizzesSet])
 
-  // Automatically select the most popular course (which has real quiz data)
-  useEffect(() => {
-    if (!selectedCourseId && courses && courses.length > 0) {
-      if (popularQuery.data && popularQuery.data.length > 0) {
-        const topCourseName = popularQuery.data[0].name
-        const match = courses.find((c) => c.name === topCourseName)
-        if (match) {
-          setSelectedCourseId(String(match.id))
-          return
-        }
-      }
-      setSelectedCourseId(String(courses[0].id))
+  const defaultCourseId = useMemo(() => {
+    if (!courses || courses.length === 0) return ''
+    if (popularQuery.data && popularQuery.data.length > 0) {
+      const topCourseName = popularQuery.data[0].name
+      const match = courses.find((c) => c.name === topCourseName)
+      if (match) return String(match.id)
     }
-  }, [selectedCourseId, courses, popularQuery.data])
+    return String(courses[0].id)
+  }, [courses, popularQuery.data])
+
+  const effectiveCourseId = selectedCourseId || defaultCourseId
 
   const handleTabChange = (key) => {
     setActiveTab(key)
@@ -128,7 +125,7 @@ function LeaderboardBoard() {
 
             <CourseSearchCombobox
               courses={sortedCourses}
-              selectedCourseId={selectedCourseId}
+              selectedCourseId={effectiveCourseId}
               onSelectCourse={(id) => setSelectedCourseId(id)}
               coursesWithQuizzesSet={coursesWithQuizzesSet}
             />
@@ -139,7 +136,7 @@ function LeaderboardBoard() {
       {/* Content */}
       <LeaderboardTabContent
         activeTab={activeTab}
-        selectedCourseId={selectedCourseId}
+        selectedCourseId={effectiveCourseId}
       />
     </div>
   )
