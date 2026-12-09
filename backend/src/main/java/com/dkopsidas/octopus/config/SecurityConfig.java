@@ -130,11 +130,9 @@ public class SecurityConfig {
                                 "/api/v1/readyz",
                                 "/api/v2/courses/*/quizzes",
                                 "/api/v2/attempts/count",
-                                "/api/v2/courses/*/attempts/count"
+                                "/api/v2/courses/*/attempts/count",
+                                "/api/v1/leaderboard/**"
                         ).permitAll()
-                        .requestMatchers(HttpMethod.GET,
-                                 "/api/v1/leaderboard/**"
-                        ).denyAll()
                         .requestMatchers("/error").permitAll()
                         .anyRequest().authenticated()
                 )

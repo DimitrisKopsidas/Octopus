@@ -2288,7 +2288,7 @@
 			]
 		},
 		{
-			"name": "Leaderboard (disabled: denyAll in SecurityConfig)",
+			"name": "Leaderboard",
 			"item": [
 				{
 					"name": "UsersByAvgScore",

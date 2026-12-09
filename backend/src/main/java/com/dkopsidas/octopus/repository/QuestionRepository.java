@@ -1,5 +1,6 @@
 package com.dkopsidas.octopus.repository;
 
+import com.dkopsidas.octopus.domain.dto.LeaderboardRowDto;
 import com.dkopsidas.octopus.domain.entity.Question;
 import com.dkopsidas.octopus.domain.entity.ExamType;
 import org.springframework.data.jpa.repository.EntityGraph;
@@ -44,4 +45,14 @@ public interface QuestionRepository extends JpaRepository<Question, Long> {
     /** Titles already in the course, used to skip duplicates on import. */
     @Query("select q.title from Question q where q.course.id = :courseId")
     List<String> findTitlesByCourseId(Long courseId);
+
+    @Query(value = """
+            SELECT u.username AS name, COUNT(*)::double precision AS value
+            FROM questions q
+                JOIN users u ON u.id = q.created_by
+            WHERE q.is_active = true AND u.active = true
+            GROUP BY u.id, u.username
+            ORDER BY value DESC
+            """, nativeQuery = true)
+    List<LeaderboardRowDto> findQuestionsCreatedByUser();
 }
