@@ -194,6 +194,27 @@ html.dark *::-webkit-scrollbar-thumb:hover,
 }
 .animate-gold-glow { animation: goldGlow 2.4s ease-in-out infinite; }
 
+/* Seamless horizontal marquee loop (content duplicated twice -> -50% wraps invisibly). */
+@keyframes marqueeLoop {
+  from { transform: translateX(0); }
+  to   { transform: translateX(-50%); }
+}
+.animate-marquee {
+  animation: marqueeLoop 36s linear infinite;
+  will-change: transform;
+}
+
+/* Step-proportional progress fill for the Home Hero quiz carousel (0->1/3->2/3->3/3, then reset). */
+@keyframes slideProgress {
+  from { transform: scaleX(var(--progress-from, 0)); }
+  to   { transform: scaleX(var(--progress-to, 1)); }
+}
+.animate-slide-progress {
+  transform-origin: left;
+  transform: scaleX(var(--progress-to, 1));
+  animation: slideProgress 5s linear forwards;
+}
+
 /* Respect users who prefer less motion */
 @media (prefers-reduced-motion: reduce) {
   .ink-drop,
@@ -210,7 +231,9 @@ html.dark *::-webkit-scrollbar-thumb:hover,
   .animate-shockwave-big,
   .animate-charge,
   .animate-ray-spin,
-  .animate-gold-glow {
+  .animate-gold-glow,
+  .animate-marquee,
+  .animate-slide-progress {
     animation: none !important;
   }
 }

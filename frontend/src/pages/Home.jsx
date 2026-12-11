@@ -1,9 +1,18 @@
-// Home / landing page (hero with quiz preview, how-it-works stepper). Route: /
+// Home / landing page (hero with looping quiz carousel, course marquee, release highlights, how-it-works). Route: /
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, Flag, History, Layers, Repeat, Search, Sparkles, Target, Trophy } from 'lucide-react'
-import { useHomeStats } from '../hooks/queries'
+import { ArrowRight, BookOpen, Flag, History, Layers, Repeat, Search, Sparkles, Target, Trophy } from 'lucide-react'
+import { useCourses, useCoursesWithContent, useHomeStats } from '../hooks/queries'
 import t from '../content/home.json'
 import news from '../content/news.json'
+
+const MODE_BADGE_TONE = {
+  brand: 'bg-brand-50 dark:bg-brand-950/60 text-brand-700 dark:text-brand-300 border-brand-200/70 dark:border-brand-800/70',
+  rose: 'bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border-rose-200/70 dark:border-rose-900/70',
+  amber: 'bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border-amber-200/70 dark:border-amber-800/70',
+}
+
+const SLIDE_INTERVAL_MS = 5000
 
 const STEP_ICON_MAP = {
   search: {
@@ -107,6 +116,9 @@ function Home() {
         </div>
       </section>
 
+      {/* Seamless infinite course marquee loop */}
+      <CourseMarquee />
+
       {/* ΝΕΑ & ΤΙ ΕΡΧΕΤΑΙ — αντικατέστησε το EXAM SIMULATION κομμάτι.
           Το περιεχόμενο ζει στο content/news.json, που τροφοδοτεί και το
           Roadmap του /info: μία λίστα να ενημερώνεις, όχι δύο που ξεφεύγουν. */}
@@ -132,13 +144,14 @@ function Home() {
         </div>
 
         <ol className="mt-10 grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
-          {t.howItWorks.steps.map((step) => (
+          {t.howItWorks.steps.map((step, i) => (
             <Step
               key={step.number}
               number={step.number}
               icon={step.icon}
               title={step.title}
               body={step.body}
+              delayMs={i * 75}
             />
           ))}
         </ol>
@@ -192,7 +205,7 @@ function NewsSection() {
         </div>
 
         <ul className="relative mt-9 grid sm:grid-cols-2 gap-4">
-          {release.items.map((item) => {
+          {release.items.map((item, idx) => {
             const meta = NEWS_ICON_MAP[item.icon]
             const Icon = meta?.Icon || Sparkles
             const iconTone =
@@ -228,7 +241,11 @@ function NewsSection() {
             )
 
             return (
-              <li key={item.title} className="flex">
+              <li
+                key={item.title}
+                className="flex animate-fade-up"
+                style={{ animationDelay: `${idx * 65}ms` }}
+              >
                 {item.to ? (
                   <Link
                     to={item.to}
@@ -271,74 +288,177 @@ function HeroStat({ value, label }) {
   )
 }
 
-/*
- * A frozen moment from a real quiz: the answered state, with the correct option
- * marked and the explanation open. It sells the product better than a logo
- * because it shows what the page actually does. Purely decorative — no data,
- * no interaction — so it stays out of the tab order.
- */
-function QuizPreview() {
-  const demo = t.hero.demo
+function CourseMarquee() {
+  const { data: courses = [] } = useCourses()
+  const { data: withContentIds } = useCoursesWithContent()
+
+  const activeCourses = courses
+    .filter((c) => !withContentIds || withContentIds.size === 0 || withContentIds.has(c.id))
+    .slice(0, 14)
+    .map((c) => ({ id: c.id, name: c.name, to: `/courses/${c.id}/start` }))
+
+  const items =
+    activeCourses.length >= 4
+      ? activeCourses
+      : t.hero.marqueeFallback.map((name, i) => ({ id: `fb-${i}`, name, to: '/courses' }))
+
+  const loopItems = [...items, ...items]
 
   return (
-    <div className="relative mx-auto max-w-md lg:max-w-full">
+    <section
+      aria-label="Μαθήματα με διαθέσιμο υλικό"
+      className="py-4 overflow-hidden [mask-image:linear-gradient(to_right,transparent,black_8%,black_92%,transparent)]"
+    >
+      <div className="group flex w-max animate-marquee hover:[animation-play-state:paused]">
+        {loopItems.map((item, idx) => (
+          <Link
+            key={`${item.id}-${idx}`}
+            to={item.to}
+            tabIndex={idx >= items.length ? -1 : undefined}
+            aria-hidden={idx >= items.length ? true : undefined}
+            className="mx-2 inline-flex items-center gap-2 rounded-full border border-slate-200/90 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-300 shadow-xs hover:border-brand-400 dark:hover:border-brand-600 hover:text-brand-700 dark:hover:text-brand-300 transition-colors shrink-0"
+          >
+            <BookOpen className="w-3.5 h-3.5 text-brand-500 shrink-0" aria-hidden="true" />
+            <span>{item.name}</span>
+          </Link>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+/*
+ * Interactive auto-looping mini-quiz carousel showcasing real study modes
+ * (Simulation, Mistakes Quiz, Midterm). Pauses on hover/focus and respects reduced motion.
+ */
+function QuizPreview() {
+  const demos = t.hero.demos
+  const [index, setIndex] = useState(0)
+  const [paused, setPaused] = useState(false)
+
+  useEffect(() => {
+    if (paused || demos.length <= 1) return
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+    const id = setInterval(() => {
+      setIndex((prev) => (prev + 1) % demos.length)
+    }, SLIDE_INTERVAL_MS)
+    return () => clearInterval(id)
+  }, [paused, demos.length])
+
+  const demo = demos[index] || demos[0]
+  const modeTone = MODE_BADGE_TONE[demo.modeTone] || MODE_BADGE_TONE.brand
+  const totalSlides = demos.length || 1
+  const progressFrom = index / totalSlides
+  const progressTo = (index + 1) / totalSlides
+
+  return (
+    <div
+      className="relative mx-auto max-w-md lg:max-w-full"
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={() => setPaused(false)}
+    >
       <div
         aria-hidden="true"
-        className="absolute -inset-6 rounded-[2.5rem] bg-brand-400/20 dark:bg-brand-500/10 blur-2xl"
+        className="absolute -inset-6 rounded-[2.5rem] bg-brand-400/20 dark:bg-brand-500/10 blur-2xl animate-float"
       />
-      <div className="relative rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 shadow-xl">
-        <div className="flex items-center justify-between gap-3">
-          <span className="inline-flex items-center rounded-lg bg-slate-100 dark:bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-            {demo.course}
-          </span>
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-mono font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
-            <span aria-hidden="true">⏱</span>
-            {demo.timer}
-          </span>
+      <div className="relative overflow-hidden rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xl">
+        {/* Step-proportional auto-advance progress bar (1/3 -> 2/3 -> 3/3 -> reset) */}
+        <div className="h-1 w-full bg-slate-100 dark:bg-slate-800/80 overflow-hidden" aria-hidden="true">
+          <div
+            key={index}
+            style={{
+              '--progress-from': progressFrom,
+              '--progress-to': progressTo,
+              animationPlayState: paused ? 'paused' : 'running',
+            }}
+            className="h-full w-full bg-gradient-to-r from-brand-500 to-emerald-400 animate-slide-progress"
+          />
         </div>
 
-        <p className="mt-4 text-base sm:text-lg font-semibold text-slate-900 dark:text-slate-100 leading-snug">
-          {demo.question}
-        </p>
-        <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">{demo.progress}</p>
-
-        <ul className="mt-4 space-y-2">
-          {demo.options.map((option) => {
-            const isCorrect = option.key === demo.correctKey
-            return (
-              <li
-                key={option.key}
-                className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 text-sm transition-colors ${
-                  isCorrect
-                    ? 'border-emerald-500/60 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 font-semibold'
-                    : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 text-slate-600 dark:text-slate-300'
-                }`}
-              >
-                <span
-                  className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
-                    isCorrect
-                      ? 'bg-emerald-500 text-white'
-                      : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
-                  }`}
-                  aria-hidden="true"
-                >
-                  {isCorrect ? '✓' : option.key}
+        <div key={index} className="p-5 sm:p-6 animate-reveal">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="inline-flex items-center rounded-lg bg-slate-100 dark:bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300 truncate">
+                {demo.course}
+              </span>
+              {demo.mode && (
+                <span className={`inline-flex items-center rounded-lg border px-2 py-0.5 text-[10px] font-bold ${modeTone}`}>
+                  {demo.mode}
                 </span>
-                <span className="font-mono">{option.text}</span>
-              </li>
+              )}
+            </div>
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-mono font-semibold text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
+              <span aria-hidden="true">⏱</span>
+              {demo.timer}
+            </span>
+          </div>
+
+          <p className="mt-4 text-base sm:text-lg font-semibold text-slate-900 dark:text-slate-100 leading-snug">
+            {demo.question}
+          </p>
+          <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">{demo.progress}</p>
+
+          <ul className="mt-4 space-y-2">
+            {demo.options.map((option) => {
+              const isCorrect = option.key === demo.correctKey
+              return (
+                <li
+                  key={option.key}
+                  className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 text-sm transition-colors ${
+                    isCorrect
+                      ? 'border-emerald-500/60 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 font-semibold'
+                      : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  <span
+                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
+                      isCorrect
+                        ? 'bg-emerald-500 text-white'
+                        : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
+                    }`}
+                    aria-hidden="true"
+                  >
+                    {isCorrect ? '✓' : option.key}
+                  </span>
+                  <span className="font-mono">{option.text}</span>
+                </li>
+              )
+            })}
+          </ul>
+
+          <p className="mt-4 rounded-xl border border-brand-200 dark:border-brand-900 bg-brand-50 dark:bg-brand-950/40 px-3 py-2.5 text-[11px] leading-relaxed text-brand-800 dark:text-brand-200">
+            {demo.explanation}
+          </p>
+        </div>
+
+        {/* Carousel dot indicators */}
+        <div className="px-5 sm:px-6 pb-4 flex items-center justify-center gap-2">
+          {demos.map((d, i) => {
+            const active = i === index
+            return (
+              <button
+                key={d.course}
+                type="button"
+                onClick={() => setIndex(i)}
+                aria-label={`Προεπισκόπηση ${i + 1}: ${d.course}`}
+                aria-current={active ? 'true' : undefined}
+                className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${
+                  active
+                    ? 'w-7 bg-brand-600 dark:bg-brand-400'
+                    : 'w-2 bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600'
+                }`}
+              />
             )
           })}
-        </ul>
-
-        <p className="mt-4 rounded-xl border border-brand-200 dark:border-brand-900 bg-brand-50 dark:bg-brand-950/40 px-3 py-2.5 text-[11px] leading-relaxed text-brand-800 dark:text-brand-200">
-          {demo.explanation}
-        </p>
+        </div>
       </div>
     </div>
   )
 }
 
-function Step({ number, icon, title, body }) {
+function Step({ number, icon, title, body, delayMs = 0 }) {
   const meta = STEP_ICON_MAP[icon]
   const Icon = meta?.Icon || Sparkles
   const iconTone =
@@ -346,7 +466,10 @@ function Step({ number, icon, title, body }) {
     'bg-brand-50 dark:bg-brand-950/60 text-brand-600 dark:text-brand-400 border-brand-200/80 dark:border-brand-800/70'
 
   return (
-    <li className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 p-6 shadow-xs flex flex-col">
+    <li
+      style={{ animationDelay: `${delayMs}ms` }}
+      className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 p-6 shadow-xs hover:shadow-md hover:border-brand-300/80 dark:hover:border-brand-700/70 hover:-translate-y-0.5 transition-all duration-200 flex flex-col animate-fade-up"
+    >
       <div className="flex items-center justify-between gap-3">
         <span
           aria-hidden="true"
