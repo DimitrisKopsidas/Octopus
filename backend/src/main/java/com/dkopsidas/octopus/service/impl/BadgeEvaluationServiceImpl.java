@@ -25,6 +25,7 @@ public class BadgeEvaluationServiceImpl implements BadgeEvaluationService {
     private static final int[] QUIZ_TIERS = {25, 50, 100, 300};
     private static final int[] PERFECT_TIERS = {25, 50, 100, 300};
     private static final int[] NIGHT_OWL_TIERS = {10, 30, 100, 200};
+    private static final int[] FIXER_TIERS = {15, 50, 150, 300};
 
     private final UserRepository userRepository;
     private final CommunityRepository communityRepository;
@@ -65,6 +66,21 @@ public class BadgeEvaluationServiceImpl implements BadgeEvaluationService {
 
         long nightOwl = stats.getNightOwl() != null ? stats.getNightOwl() : 0L;
         checkAndAwardTiers(user, "NIGHT_OWL", NIGHT_OWL_TIERS, nightOwl);
+    }
+
+    @Override
+    @Transactional
+    public void evaluateReportMilestones(UUID userId) {
+        if (userId == null) return;
+        User user = userRepository.findById(userId).orElse(null);
+        if (user == null || !user.isActive()) return;
+
+        List<CommunityRepository.StatsRow> statsList = communityRepository.findStats(List.of(userId));
+        if (statsList.isEmpty()) return;
+        CommunityRepository.StatsRow stats = statsList.getFirst();
+
+        long resolvedReports = stats.getResolvedReports() != null ? stats.getResolvedReports() : 0L;
+        checkAndAwardTiers(user, "FIXER", FIXER_TIERS, resolvedReports);
     }
 
     @Override

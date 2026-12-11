@@ -16,6 +16,7 @@ import ConfirmModal from '../components/ui/ConfirmModal'
 import Countdown from '../components/ui/Countdown'
 import QuestionNavigator from '../components/question/QuestionNavigator'
 import FlagButton from '../components/question/FlagButton'
+import ReportQuestionButton from '../components/question/ReportQuestionButton'
 import AnswerOption from '../components/question/AnswerOption'
 import QuestionImage from '../components/question/QuestionImage'
 import t from '../content/test.json'
@@ -318,7 +319,14 @@ function Test() {
             </div>
 
             <div className="mt-5 flex items-center justify-between gap-3">
-              <FlagButton flagged={isCurrentFlagged} onToggle={() => toggleFlag(currentQuestion.id)} />
+              <div className="flex items-center gap-2 flex-wrap">
+                <FlagButton flagged={isCurrentFlagged} onToggle={() => toggleFlag(currentQuestion.id)} />
+                <ReportQuestionButton
+                  questionId={currentQuestion.id}
+                  questionTitle={currentQuestion.title}
+                  attemptId={attemptId}
+                />
+              </div>
 
               <div className="flex items-center gap-3 min-w-0 text-xs">
                 {flash === 'saved' && (

@@ -1,9 +1,10 @@
 // Per-question review card for a server-graded AttemptReviewQuestionDto. Used by Results and AttemptDetail.
 import QuestionImage from './QuestionImage'
 import QuestionAuthor from './QuestionAuthor'
+import ReportQuestionButton from './ReportQuestionButton'
 import t from '../../content/results.json'
 
-function ReviewCard({ index, question }) {
+function ReviewCard({ index, question, attemptId = null }) {
   const isCorrect = Boolean(question.correct)
   const wasAnswered = (question.answers || []).some((a) => a.selected)
 
@@ -66,7 +67,15 @@ function ReviewCard({ index, question }) {
         })}
       </ul>
 
-      <QuestionAuthor name={question.createdByName} username={question.createdByUsername} className="px-5 pb-3" />
+      <div className="px-5 pb-3.5 flex items-center justify-between gap-2 flex-wrap">
+        <QuestionAuthor name={question.createdByName} username={question.createdByUsername} />
+        <ReportQuestionButton
+          questionId={question.id}
+          questionTitle={question.title}
+          attemptId={attemptId}
+          className="ml-auto"
+        />
+      </div>
     </div>
   )
 }

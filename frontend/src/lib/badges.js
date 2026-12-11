@@ -1,7 +1,7 @@
 // Achievements: the one table of rules, plus icon, colour and Greek text.
 // Computed here from the stats the backend sends (PublicUserDto); only "og"
 // (first 30 users) comes from the database.
-import { Crown, Gem, PenLine, Waves, Target, Moon } from 'lucide-react'
+import { Crown, Gem, PenLine, Waves, Target, Moon, Wrench } from 'lucide-react'
 import t from '../content/profile.json'
 import { statsOf } from './profiles'
 
@@ -22,9 +22,16 @@ const CREATOR_TIERS = [25, 50, 100, 300]
 const QUIZ_TIERS = [25, 50, 100, 300]
 const PERFECT_TIERS = [25, 50, 100, 300]
 const NIGHT_OWL_TIERS = [10, 30, 100, 200]
+const FIXER_TIERS = [15, 50, 150, 300]
 
 /** Thresholds of the tiered badges, for the tier ladders on /achievements. */
-export const TIER_THRESHOLDS = { CREATOR: CREATOR_TIERS, QUIZZES: QUIZ_TIERS, PERFECT: PERFECT_TIERS, NIGHT_OWL: NIGHT_OWL_TIERS }
+export const TIER_THRESHOLDS = {
+  CREATOR: CREATOR_TIERS,
+  QUIZZES: QUIZ_TIERS,
+  PERFECT: PERFECT_TIERS,
+  NIGHT_OWL: NIGHT_OWL_TIERS,
+  FIXER: FIXER_TIERS,
+}
 
 function single(code, earned) {
   return { code, tier: earned ? 1 : 0, maxTier: 1, earned, tiered: false, progress: null, nextTarget: null }
@@ -43,6 +50,7 @@ export function computeBadges(user) {
     single('FOUNDER', isFounder(user)),
     single('OG', Boolean(user.og)),
     tiered('CREATOR', CREATOR_TIERS, stats.questionsCreated),
+    tiered('FIXER', FIXER_TIERS, stats.resolvedReports),
     tiered('QUIZZES', QUIZ_TIERS, stats.quizzesCompleted),
     tiered('PERFECT', PERFECT_TIERS, stats.perfectQuizzes),
     tiered('NIGHT_OWL', NIGHT_OWL_TIERS, stats.nightOwlQuizzes),
@@ -56,16 +64,17 @@ const META = {
   QUIZZES: { icon: Waves, tone: 'text-brand-600 dark:text-brand-300 bg-brand-50 dark:bg-brand-950/50 border-brand-300 dark:border-brand-800' },
   PERFECT: { icon: Target, tone: 'text-emerald-600 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 border-emerald-300 dark:border-emerald-800' },
   NIGHT_OWL: { icon: Moon, tone: 'text-indigo-600 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/50 border-indigo-300 dark:border-indigo-800' },
+  FIXER: { icon: Wrench, tone: 'text-teal-600 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/50 border-teal-300 dark:border-teal-800' },
 }
 
 // Handed out, not earned: never shown as a locked goal.
 const NOT_A_GOAL = new Set(['FOUNDER', 'OG'])
 
-/** Should a locked badge show as something to aim for? Students don't write questions, so no Creator goal. */
+/** Should a locked badge show as something to aim for? Students don't write questions or resolve reports. */
 export function isGoal(badge, role) {
   if (badge.earned) return true
   if (NOT_A_GOAL.has(badge.code)) return false
-  return !(badge.code === 'CREATOR' && role === 'STUDENT')
+  return !((badge.code === 'CREATOR' || badge.code === 'FIXER') && role === 'STUDENT')
 }
 
 /**
@@ -75,6 +84,7 @@ export function isGoal(badge, role) {
 export const BADGE_CATEGORIES = [
   { key: 'quizzes', codes: ['QUIZZES'] },
   { key: 'creator', codes: ['CREATOR'] },
+  { key: 'fixer', codes: ['FIXER'] },
   { key: 'challenges', codes: ['PERFECT', 'NIGHT_OWL'] },
   { key: 'special', codes: ['FOUNDER', 'OG'] },
 ]

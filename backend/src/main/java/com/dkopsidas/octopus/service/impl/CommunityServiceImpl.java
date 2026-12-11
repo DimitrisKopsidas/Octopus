@@ -103,7 +103,8 @@ public class CommunityServiceImpl implements CommunityService {
                 Boolean.TRUE.equals(s.getOg()),
                 new PublicUserDto.Stats(
                         s.getQuizzes(), s.getAvgScore(), s.getQuestions(), s.getCourses(),
-                        s.getPerfect(), s.getNightOwl()
+                        s.getPerfect(), s.getNightOwl(),
+                        s.getResolvedReports() != null ? s.getResolvedReports() : 0L
                 )
         );
     }

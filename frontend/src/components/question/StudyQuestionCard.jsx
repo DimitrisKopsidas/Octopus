@@ -1,6 +1,7 @@
 // Single study question card: title, image, answers with the correct one(s) highlighted. Used by StudyMaterialPanel.
 import QuestionImage from './QuestionImage'
 import QuestionAuthor from './QuestionAuthor'
+import ReportQuestionButton from './ReportQuestionButton'
 import { isMultiAnswer } from '../../lib/scoring'
 import t from '../../content/courseStart.json'
 
@@ -58,7 +59,10 @@ function StudyQuestionCard({ number, question }) {
           })}
         </ul>
 
-        <QuestionAuthor name={question.createdByName} username={question.createdByUsername} className="mt-3" />
+        <div className="mt-3 flex items-center justify-between gap-2 flex-wrap">
+          <QuestionAuthor name={question.createdByName} username={question.createdByUsername} />
+          <ReportQuestionButton questionId={question.id} questionTitle={question.title} className="ml-auto" />
+        </div>
       </div>
     </li>
   )
