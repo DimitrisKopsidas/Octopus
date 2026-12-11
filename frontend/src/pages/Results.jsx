@@ -23,7 +23,6 @@ function Results() {
   const navigate = useNavigate()
   const { user } = useMe()
   const { quizzes: allQuizzes } = useCourseQuizzes(courseId)
-  const { counts: mistakesCounts } = useMistakesCount(courseId)
 
   const sessionCourseId = useTestStore((s) => s.courseId)
   const submittedResult = useTestStore((s) => s.submittedResult)
@@ -31,6 +30,10 @@ function Results() {
   const nextQuizId = useTestStore((s) => s.nextQuizId)
   const startSession = useTestStore((s) => s.startSession)
   const reset = useTestStore((s) => s.reset)
+
+  const { counts: mistakesCounts, isFetching: mistakesFetching } = useMistakesCount(courseId, undefined, {
+    enabled: Boolean(submittedResult?.attempt?.mistakes),
+  })
 
   const restartingRef = useRef(false) // suppresses the redirect guard during an intentional restart
   const [setActionLoading, setSetActionLoading] = useState(false)
@@ -66,11 +69,12 @@ function Results() {
 
   const timerMinutes = durationSeconds ? Math.round(durationSeconds / 60) : null
   const isMistakes = Boolean(attempt.mistakes)
+  const liveMistakesCounts = mistakesFetching ? null : mistakesCounts
   const remainingAfter = isMistakes
-    ? (mistakesCountForExamType(mistakesCounts, attempt.examType) ?? Math.max(0, total - correctCount))
+    ? (mistakesCountForExamType(liveMistakesCounts, attempt.examType) ?? Math.max(0, total - correctCount))
     : 0
-  const otherCategoryRemaining = isMistakes && attempt.examType != null && mistakesCounts
-    ? Math.max(0, (mistakesCounts.totalCount ?? 0) - remainingAfter)
+  const otherCategoryRemaining = isMistakes && attempt.examType != null && liveMistakesCounts
+    ? Math.max(0, (liveMistakesCounts.totalCount ?? 0) - remainingAfter)
     : 0
   const examMeta = attempt.examType === 'MIDTERM' || (isMistakes && attempt.examType == null)
     ? examTypeMeta(attempt.examType)
@@ -144,6 +148,7 @@ function Results() {
       navigate(`/test/${courseId}`)
     } catch (err) {
       if (err?.response?.status === 409) {
+        toast.info(t.mistakes.allDone)
         reset()
         navigate(`/courses/${courseId}/start`)
         return
@@ -299,10 +304,12 @@ function Results() {
                 <button
                   type="button"
                   onClick={continueMistakes}
-                  disabled={setActionLoading}
+                  disabled={setActionLoading || mistakesFetching}
                   className="px-4 py-2 rounded-md bg-brand-600 hover:bg-brand-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-medium shadow-sm transition-colors cursor-pointer"
                 >
-                  {setActionLoading ? 'Φόρτωση…' : t.mistakes.continue.replace('{remaining}', remainingAfter)}
+                  {setActionLoading || mistakesFetching
+                    ? 'Φόρτωση…'
+                    : t.mistakes.continue.replace('{remaining}', remainingAfter)}
                 </button>
               )}
             </>

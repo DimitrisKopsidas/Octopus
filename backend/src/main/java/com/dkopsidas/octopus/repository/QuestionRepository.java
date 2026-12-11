@@ -63,40 +63,41 @@ public interface QuestionRepository extends JpaRepository<Question, Long> {
         Long getMidtermCount();
     }
 
-    /** Active course questions answered wrongly (never skipped) and never answered correctly. */
-    String MISTAKES_FILTER = """
-            q.course_id = :courseId
-              AND q.is_active = true
-              AND EXISTS (
-                  SELECT 1 FROM attempt_questions aq
-                  JOIN quiz_attempts qa ON qa.id = aq.attempt_id
-                  JOIN attempt_answers aa ON aa.attempt_question_id = aq.id AND aa.is_selected = true
-                  WHERE aq.question_id = q.id
-                    AND qa.user_id = :userId
-                    AND qa.course_id = :courseId
-                    AND qa.finished_at IS NOT NULL
-                    AND aq.is_correct = false
-              )
-              AND NOT EXISTS (
-                  SELECT 1 FROM attempt_questions aq2
-                  JOIN quiz_attempts qa2 ON qa2.id = aq2.attempt_id
-                  WHERE aq2.question_id = q.id
-                    AND qa2.user_id = :userId
-                    AND qa2.course_id = :courseId
-                    AND qa2.finished_at IS NOT NULL
-                    AND aq2.is_correct = true
-              )
+    /**
+     * Single-pass mistake candidate subquery driven by the user's finished attempts in the course:
+     * answered wrongly with at least one selected option, and never answered correctly.
+     */
+    String MISTAKES_FROM = """
+            FROM (
+                SELECT aq.question_id
+                FROM quiz_attempts qa
+                JOIN attempt_questions aq ON aq.attempt_id = qa.id
+                WHERE qa.user_id = :userId
+                  AND qa.course_id = :courseId
+                  AND qa.finished_at IS NOT NULL
+                GROUP BY aq.question_id
+                HAVING BOOL_OR(
+                    aq.is_correct = false
+                    AND EXISTS (
+                        SELECT 1 FROM attempt_answers aa
+                        WHERE aa.attempt_question_id = aq.id AND aa.is_selected = true
+                    )
+                )
+                AND NOT BOOL_OR(aq.is_correct = true)
+            ) m
+            JOIN questions q ON q.id = m.question_id
+            WHERE q.course_id = :courseId AND q.is_active = true
             """;
 
     @Query(value = "SELECT COUNT(*) FILTER (WHERE q.exam_type = 'EXAM') AS \"examCount\", "
             + "COUNT(*) FILTER (WHERE q.exam_type = 'MIDTERM') AS \"midtermCount\" "
-            + "FROM questions q WHERE " + MISTAKES_FILTER, nativeQuery = true)
+            + MISTAKES_FROM, nativeQuery = true)
     MistakesCountProjection countMistakesByCourseAndUser(
             @Param("courseId") Long courseId,
             @Param("userId") UUID userId
     );
 
-    @Query(value = "SELECT * FROM questions q WHERE " + MISTAKES_FILTER
+    @Query(value = "SELECT q.* " + MISTAKES_FROM
             + " AND (CAST(:examType AS varchar) IS NULL OR q.exam_type = CAST(:examType AS varchar)) "
             + "ORDER BY random() LIMIT :limit", nativeQuery = true)
     List<Question> findRandomMistakes(

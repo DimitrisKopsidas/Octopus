@@ -23,7 +23,8 @@ function MistakesQuizPanel({
   onRetry,
   onGoToQuizzes,
 }) {
-  const effectiveScope = hasMidterm ? scope : 'EXAM'
+  const showScopeToggle = hasMidterm || (counts?.midtermCount ?? 0) > 0
+  const effectiveScope = showScopeToggle ? scope : 'EXAM'
   const totalCount = counts?.totalCount ?? 0
   const scopeCount = mistakesCountForExamType(counts, effectiveScope) ?? 0
   const allEmpty = isLoggedIn && !loading && !error && totalCount === 0
@@ -95,7 +96,7 @@ function MistakesQuizPanel({
 
         {isLoggedIn && !loading && !error && !allEmpty && (
           <div className="space-y-5">
-            {hasMidterm && (
+            {showScopeToggle && (
               <section>
                 <label className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-2 block">
                   Πεδίο εξάσκησης
@@ -115,7 +116,9 @@ function MistakesQuizPanel({
               }`}>
                 {scopeCount}
               </p>
-              <p className="text-sm text-slate-700 dark:text-slate-300 mt-2">{t.mistakes.remainingLabel}</p>
+              <p className="text-sm text-slate-700 dark:text-slate-300 mt-2">
+                {scopeCount === 1 ? 'ερώτηση προς διόρθωση' : t.mistakes.remainingLabel}
+              </p>
             </div>
 
             {scopeCount === 0 ? (
@@ -202,16 +205,17 @@ function ExplanationBubble() {
       {open && (
         <div
           id={bubbleId}
-          role="tooltip"
+          role="region"
+          aria-labelledby={`${bubbleId}-title`}
           className="absolute right-0 top-full mt-2 z-20 w-80 max-w-[calc(100vw-3rem)] rounded-lg border border-brand-200 dark:border-brand-800 bg-white dark:bg-slate-900 shadow-xl p-4 animate-fade-up"
         >
           <span
             aria-hidden="true"
             className="absolute -top-1.5 right-3 w-3 h-3 rotate-45 bg-white dark:bg-slate-900 border-l border-t border-brand-200 dark:border-brand-800"
           />
-          <h5 className="font-semibold text-brand-900 dark:text-brand-300 text-sm mb-2">
+          <p id={`${bubbleId}-title`} className="font-semibold text-brand-900 dark:text-brand-300 text-sm mb-2">
             {t.mistakes.bubbleTitle}
-          </h5>
+          </p>
           <ul className="space-y-1.5 text-xs text-slate-700 dark:text-slate-300 leading-relaxed list-disc pl-4">
             {t.mistakes.bubblePoints.map((point) => (
               <li key={point}>{point}</li>

@@ -37,10 +37,12 @@ export function useCourseStart(courseId) {
     refetch: refetchQuizzes,
   } = useCourseQuizzes(courseId, t.errorLoad)
 
-  const { user, isLoading: userLoading } = useMe()
-  const mistakesQuery = useMistakesCount(courseId, t.mistakes.error)
-
   const [activeTab, setActiveTab] = useState('study')
+  const { user, isLoading: userLoading } = useMe()
+  const mistakesQuery = useMistakesCount(courseId, t.mistakes.error, {
+    enabled: activeTab === 'mistakes',
+  })
+
   const [examType, setExamType] = useState('EXAM')
   const [selectedCount, setSelectedCount] = useState(null)
   const [selectedDuration, setSelectedDuration] = useState(undefined) // undefined = use course default
@@ -172,7 +174,8 @@ export function useCourseStart(courseId) {
     if (starting || !user) return
     setStarting(true)
     try {
-      const effectiveScope = hasMidterm ? mistakesScope : 'EXAM'
+      const showScopeToggle = hasMidterm || (mistakesQuery.counts?.midtermCount ?? 0) > 0
+      const effectiveScope = showScopeToggle ? mistakesScope : 'EXAM'
       const timerMinutes = mistakesDurationSeconds ? Math.round(mistakesDurationSeconds / 60) : null
       const started = await attemptsApi.startMistakes(courseId, {
         examType: effectiveScope === 'ALL' ? null : effectiveScope,

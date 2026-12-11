@@ -238,6 +238,9 @@ public class QuizAttemptServiceImpl implements QuizAttemptService {
                 predicates.add(Boolean.TRUE.equals(custom)
                         ? cb.isNull(root.get("setNum"))
                         : cb.isNotNull(root.get("setNum")));
+                if (Boolean.TRUE.equals(custom) && mistakes == null) {
+                    predicates.add(cb.isFalse(root.get("mistakes")));
+                }
             }
             if (mistakes != null) {
                 predicates.add(Boolean.TRUE.equals(mistakes)

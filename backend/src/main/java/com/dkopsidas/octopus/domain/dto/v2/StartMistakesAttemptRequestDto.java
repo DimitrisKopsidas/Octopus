@@ -7,7 +7,7 @@ import jakarta.validation.constraints.Min;
 /** Start a mistakes-review quiz (examType = null mixes both EXAM and MIDTERM; count = null serves all). */
 public record StartMistakesAttemptRequestDto(
         ExamType examType,
-        @Min(1)
+        @Min(1) @Max(500)
         Integer count,
         @Min(1) @Max(600)
         Integer timerMinutes

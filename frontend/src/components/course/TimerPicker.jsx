@@ -4,7 +4,12 @@ import TimerOption from './TimerOption'
 import t from '../../content/courseStart.json'
 
 function TimerPicker({ durationSeconds, setDurationSeconds, timerOptions }) {
-  const [customMinutes, setCustomMinutes] = useState('')
+  const [customMinutes, setCustomMinutes] = useState(() => {
+    if (durationSeconds != null && timerOptions.every((opt) => opt.value !== durationSeconds)) {
+      return String(Math.min(600, Math.max(1, Math.round(durationSeconds / 60))))
+    }
+    return ''
+  })
 
   function handlePresetClick(value) {
     setCustomMinutes('')
@@ -13,12 +18,18 @@ function TimerPicker({ durationSeconds, setDurationSeconds, timerOptions }) {
 
   function handleCustomChange(e) {
     const val = e.target.value
-    setCustomMinutes(val)
+    if (val === '') {
+      setCustomMinutes('')
+      setDurationSeconds(null)
+      return
+    }
     const parsed = parseInt(val, 10)
     if (!isNaN(parsed) && parsed > 0) {
-      setDurationSeconds(Math.min(parsed, 600) * 60)
-    } else if (val === '') {
-      setDurationSeconds(null)
+      const clamped = Math.min(parsed, 600)
+      setCustomMinutes(String(clamped))
+      setDurationSeconds(clamped * 60)
+    } else {
+      setCustomMinutes(val)
     }
   }
 
