@@ -1,6 +1,7 @@
 package com.dkopsidas.octopus.service.v2;
 
 import com.dkopsidas.octopus.domain.dto.v2.CreateQuestionReportDto;
+import com.dkopsidas.octopus.domain.dto.v2.CreatedQuestionReportDto;
 import com.dkopsidas.octopus.domain.dto.v2.QuestionReportDto;
 import com.dkopsidas.octopus.domain.dto.v2.ReportCountsDto;
 import com.dkopsidas.octopus.domain.dto.v2.ResolveQuestionReportDto;
@@ -13,7 +14,7 @@ import java.util.UUID;
 
 public interface QuestionReportService {
 
-    QuestionReportDto createReport(Long questionId, CreateQuestionReportDto dto, UUID reporterId);
+    CreatedQuestionReportDto createReport(Long questionId, CreateQuestionReportDto dto, UUID reporterId);
 
     Page<QuestionReportDto> listReports(
             ReportStatus status,

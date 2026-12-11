@@ -2,6 +2,7 @@ package com.dkopsidas.octopus.service.v2;
 
 import com.dkopsidas.octopus.domain.dto.PublicUserDto;
 import com.dkopsidas.octopus.domain.dto.v2.CreateQuestionReportDto;
+import com.dkopsidas.octopus.domain.dto.v2.CreatedQuestionReportDto;
 import com.dkopsidas.octopus.domain.dto.v2.QuestionReportDto;
 import com.dkopsidas.octopus.domain.dto.v2.ReportCountsDto;
 import com.dkopsidas.octopus.domain.dto.v2.ResolveQuestionReportDto;
@@ -49,7 +50,7 @@ class QuestionReportPostgresTest {
     @Autowired private EntityManager em;
 
     @Test
-    void fullPoolLifecycle_duplicateGuard_claimRelease_siblingResolve_andFixerBadgeOnPostgres() {
+    void fullPoolLifecycle_duplicateGuard_claimRelease_siblingLockProtection_andAntiFarmFixerBadgeOnPostgres() {
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         User studentA = saveUser("rep_student_a_" + suffix, UserRole.STUDENT);
         User studentB = saveUser("rep_student_b_" + suffix, UserRole.STUDENT);
@@ -64,7 +65,7 @@ class QuestionReportPostgresTest {
         course = courseRepository.saveAndFlush(course);
 
         List<Question> questions = new ArrayList<>();
-        for (int i = 0; i < 15; i++) {
+        for (int i = 0; i < 17; i++) {
             questions.add(saveQuestion(course, helperA, "Report IT Q#" + i));
         }
         Question q0 = questions.getFirst();
@@ -72,17 +73,19 @@ class QuestionReportPostgresTest {
         em.flush();
         em.clear();
 
-        // 1. Two students report q0 -> allowed; studentA duplicate active report -> 409 CONFLICT
-        QuestionReportDto r1 = reportService.createReport(
+        // 1. Two students report q0 -> slim DTO returned; duplicate active report -> 409 CONFLICT
+        CreatedQuestionReportDto r1 = reportService.createReport(
                 q0.getId(),
                 new CreateQuestionReportDto(ReportReason.WRONG_ANSWER, "Λάθος επιλογή Β", null),
                 studentA.getId()
         );
-        QuestionReportDto r2 = reportService.createReport(
+        CreatedQuestionReportDto r2 = reportService.createReport(
                 q0.getId(),
                 new CreateQuestionReportDto(ReportReason.TYPO, "Τυπογραφικό", null),
                 studentB.getId()
         );
+        assertEquals(q0.getId(), r1.questionId());
+        assertEquals(ReportStatus.OPEN, r2.status());
 
         ResponseStatusException dupEx = assertThrows(
                 ResponseStatusException.class,
@@ -93,7 +96,6 @@ class QuestionReportPostgresTest {
                 )
         );
         assertEquals(HttpStatus.CONFLICT, dupEx.getStatusCode());
-        assertEquals(1L, r2.otherOpenCount());
 
         // 2. Pool query + counts check before claiming
         Page<QuestionReportDto> openWrong = reportService.listReports(
@@ -104,10 +106,15 @@ class QuestionReportPostgresTest {
         ReportCountsDto countsBeforeClaim = reportService.getCounts(helperA.getId());
         assertTrue(countsBeforeClaim.openCount() >= 2L);
 
-        // 3. helperA claims r1 -> helperB cannot claim (409), release (403), or resolve (409)
+        // 3. helperA claims r1 -> mineOnly=true returns r1; helperB cannot claim/release/resolve r1
         QuestionReportDto claimed = reportService.claimReport(r1.id(), helperA.getId());
         assertEquals(ReportStatus.IN_PROGRESS, claimed.status());
         assertEquals(helperA.getUsername(), claimed.claimedByUsername());
+
+        Page<QuestionReportDto> minePage = reportService.listReports(
+                ReportStatus.IN_PROGRESS, course.getId(), null, true, helperA.getId(), PageRequest.of(0, 10));
+        assertEquals(1, minePage.getTotalElements());
+        assertEquals(r1.id(), minePage.getContent().getFirst().id());
 
         assertEquals(HttpStatus.CONFLICT, assertThrows(ResponseStatusException.class,
                 () -> reportService.claimReport(r1.id(), helperB.getId())).getStatusCode());
@@ -117,45 +124,55 @@ class QuestionReportPostgresTest {
                 () -> reportService.resolveReport(r1.id(), new ResolveQuestionReportDto(ReportStatus.RESOLVED, "steal", false), helperB.getId()))
                 .getStatusCode());
 
-        ReportCountsDto helperACounts = reportService.getCounts(helperA.getId());
-        assertTrue(helperACounts.myClaimedCount() >= 1L);
-
-        // 4. helperA releases -> back to OPEN, then re-claims & resolves r1 + sibling r2 at once
-        QuestionReportDto released = reportService.releaseReport(r1.id(), helperA.getId());
-        assertEquals(ReportStatus.OPEN, released.status());
-        assertNull(released.claimedByUsername());
-
-        reportService.claimReport(r1.id(), helperA.getId());
-        QuestionReportDto resolvedQ0 = reportService.resolveReport(
+        // helperB claims r2; helperA resolves r1 with resolveAllForQuestion=true -> must NOT steal r2 from helperB
+        reportService.claimReport(r2.id(), helperB.getId());
+        QuestionReportDto resolvedR1 = reportService.resolveReport(
                 r1.id(),
                 new ResolveQuestionReportDto(ReportStatus.RESOLVED, "Διορθώθηκε", true),
                 helperA.getId()
         );
-        assertEquals(ReportStatus.RESOLVED, resolvedQ0.status());
-        assertNull(resolvedQ0.claimedByUsername());
-        assertEquals(helperA.getUsername(), resolvedQ0.resolvedByUsername());
-        assertEquals(0L, resolvedQ0.otherOpenCount());
+        assertEquals(ReportStatus.RESOLVED, resolvedR1.status());
+        assertEquals(1L, resolvedR1.otherOpenCount());
 
-        // 5. studentA can now re-report q0 since prior report is RESOLVED (uk_question_reports_open_user_question)
-        QuestionReportDto reOpened = reportService.createReport(
-                q0.getId(),
-                new CreateQuestionReportDto(ReportReason.UNCLEAR, "Still unclear", null),
-                studentA.getId()
-        );
-        assertEquals(ReportStatus.OPEN, reOpened.status());
-        // Resolving another report on q0 stays 1 distinct resolved question (counts unique questions)
+        // helperB releases r2 -> back to OPEN, then helperA resolves it
+        QuestionReportDto releasedR2 = reportService.releaseReport(r2.id(), helperB.getId());
+        assertEquals(ReportStatus.OPEN, releasedR2.status());
         reportService.resolveReport(
-                reOpened.id(),
-                new ResolveQuestionReportDto(ReportStatus.RESOLVED, "Clarified wording", false),
+                r2.id(),
+                new ResolveQuestionReportDto(ReportStatus.RESOLVED, "Κλείσιμο", false),
                 helperA.getId()
         );
 
-        // Still below threshold (1 unique resolved question)
+        // 4. Self-report + self-resolve on q15 must NOT count toward resolvedReports or FIXER badge
+        CreatedQuestionReportDto selfRep = reportService.createReport(
+                questions.get(15).getId(),
+                new CreateQuestionReportDto(ReportReason.TYPO, "Self report", null),
+                helperA.getId()
+        );
+        reportService.resolveReport(
+                selfRep.id(),
+                new ResolveQuestionReportDto(ReportStatus.RESOLVED, "Self fix", false),
+                helperA.getId()
+        );
+
+        // 5. DISMISSED report on q16 must NOT count toward resolvedReports
+        CreatedQuestionReportDto dismissedRep = reportService.createReport(
+                questions.get(16).getId(),
+                new CreateQuestionReportDto(ReportReason.OTHER, "Not an issue", null),
+                studentA.getId()
+        );
+        reportService.resolveReport(
+                dismissedRep.id(),
+                new ResolveQuestionReportDto(ReportStatus.DISMISSED, "Valid question", false),
+                helperA.getId()
+        );
+
+        // Still only 1 distinct external resolved question (q0) -> no FIXER badge yet
         assertFalse(userBadgeRepository.existsByUserIdAndBadgeCodeAndTier(helperA.getId(), "FIXER", 1));
 
-        // 6. Direct resolve from OPEN across questions 1..14 -> reaches 15 unique resolved questions & unlocks FIXER tier 1
+        // 6. Direct resolve from OPEN across questions 1..14 -> reaches 15 unique external resolved questions & unlocks FIXER tier 1
         for (int i = 1; i < 15; i++) {
-            QuestionReportDto rep = reportService.createReport(
+            CreatedQuestionReportDto rep = reportService.createReport(
                     questions.get(i).getId(),
                     new CreateQuestionReportDto(ReportReason.TYPO, null, null),
                     studentA.getId()
@@ -207,7 +224,7 @@ class QuestionReportPostgresTest {
         b.setQuestion(q);
 
         answerRepository.saveAll(List.of(a, b));
-        q.setAnswers(List.of(a, b));
+        q.setAnswers(new ArrayList<>(List.of(a, b)));
         return q;
     }
 }

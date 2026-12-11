@@ -77,7 +77,7 @@ public interface CommunityRepository extends Repository<User, UUID> {
                 (SELECT COUNT(*) FROM questions q WHERE q.created_by = u.id AND q.is_active = true) AS "questions",
                 (SELECT COUNT(DISTINCT a.course_id) FROM a WHERE a.user_id = u.id) AS "courses",
                 (SELECT COUNT(DISTINCT qr.question_id) FROM question_reports qr
-                    WHERE qr.resolved_by = u.id AND qr.status = 'RESOLVED') AS "resolvedReports",
+                    WHERE qr.resolved_by = u.id AND qr.status = 'RESOLVED' AND qr.reporter_id <> u.id) AS "resolvedReports",
                 u.id IN (SELECT id FROM users ORDER BY created, id LIMIT 30) AS "og"
             FROM users u
             WHERE u.id IN (:ids)

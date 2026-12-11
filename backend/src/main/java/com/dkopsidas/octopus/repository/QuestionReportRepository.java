@@ -3,12 +3,14 @@ package com.dkopsidas.octopus.repository;
 import com.dkopsidas.octopus.domain.entity.QuestionReport;
 import com.dkopsidas.octopus.domain.entity.ReportStatus;
 import com.dkopsidas.octopus.domain.entity.User;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -28,6 +30,10 @@ public interface QuestionReportRepository extends JpaRepository<QuestionReport, 
     @EntityGraph(attributePaths = {"question", "question.course", "question.createdBy", "reporter", "claimedBy", "resolvedBy"})
     Optional<QuestionReport> findWithDetailsById(UUID id);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT r FROM QuestionReport r WHERE r.id = :id")
+    Optional<QuestionReport> findForUpdateById(@Param("id") UUID id);
+
     boolean existsByReporterIdAndQuestionIdAndStatusIn(
             UUID reporterId,
             Long questionId,
@@ -44,10 +50,18 @@ public interface QuestionReportRepository extends JpaRepository<QuestionReport, 
             """)
     int claimIfOpen(@Param("id") UUID id, @Param("helper") User helper, @Param("now") Instant now);
 
-    List<QuestionReport> findByQuestionIdAndStatusInAndIdNot(
-            Long questionId,
-            Collection<ReportStatus> statuses,
-            UUID excludeId
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT r FROM QuestionReport r
+            WHERE r.question.id = :questionId
+              AND r.status IN :statuses
+              AND r.id <> :excludeId
+            ORDER BY r.id ASC
+            """)
+    List<QuestionReport> findActiveSiblingsForUpdate(
+            @Param("questionId") Long questionId,
+            @Param("statuses") Collection<ReportStatus> statuses,
+            @Param("excludeId") UUID excludeId
     );
 
     interface CountsProjection {

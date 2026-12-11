@@ -1,6 +1,7 @@
 package com.dkopsidas.octopus.service.v2.impl;
 
 import com.dkopsidas.octopus.domain.dto.v2.CreateQuestionReportDto;
+import com.dkopsidas.octopus.domain.dto.v2.CreatedQuestionReportDto;
 import com.dkopsidas.octopus.domain.dto.v2.QuestionReportDto;
 import com.dkopsidas.octopus.domain.dto.v2.ReportCountsDto;
 import com.dkopsidas.octopus.domain.dto.v2.ResolveQuestionReportDto;
@@ -57,7 +58,7 @@ public class QuestionReportServiceImpl implements QuestionReportService {
 
     @Override
     @Transactional
-    public QuestionReportDto createReport(Long questionId, CreateQuestionReportDto dto, UUID reporterId) {
+    public CreatedQuestionReportDto createReport(Long questionId, CreateQuestionReportDto dto, UUID reporterId) {
         Question question = questionRepository.findById(questionId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Question not found"));
         if (!question.getIsActive()) {
@@ -95,8 +96,14 @@ public class QuestionReportServiceImpl implements QuestionReportService {
                 "Reported question #" + questionId + " (" + dto.reason() + ")"
         ));
 
-        long activeCount = countActiveForQuestion(questionId);
-        return toDto(saved, Math.max(0L, activeCount - 1L));
+        return new CreatedQuestionReportDto(
+                saved.getId(),
+                questionId,
+                saved.getStatus(),
+                saved.getReason(),
+                saved.getComment(),
+                saved.getCreated()
+        );
     }
 
     @Override
@@ -168,7 +175,11 @@ public class QuestionReportServiceImpl implements QuestionReportService {
             QuestionReport existing = reportRepository.findWithDetailsById(reportId)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Report not found"));
             if (existing.getStatus() == ReportStatus.IN_PROGRESS) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "Η αναφορά έχει ήδη αναληφθεί από άλλον helper.");
+                boolean claimedBySelf = existing.getClaimedBy() != null && existing.getClaimedBy().getId().equals(helperId);
+                String msg = claimedBySelf
+                        ? "Έχεις ήδη αναλάβει αυτή την αναφορά."
+                        : "Η αναφορά έχει ήδη αναληφθεί από άλλον helper.";
+                throw new ResponseStatusException(HttpStatus.CONFLICT, msg);
             }
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Η αναφορά έχει ήδη ολοκληρωθεί.");
         }
@@ -192,7 +203,7 @@ public class QuestionReportServiceImpl implements QuestionReportService {
     @Transactional
     public QuestionReportDto releaseReport(UUID reportId, UUID actorId) {
         User actor = requireActiveUser(actorId);
-        QuestionReport report = reportRepository.findWithDetailsById(reportId)
+        QuestionReport report = reportRepository.findForUpdateById(reportId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Report not found"));
 
         if (report.getStatus() != ReportStatus.IN_PROGRESS) {
@@ -229,7 +240,7 @@ public class QuestionReportServiceImpl implements QuestionReportService {
         }
 
         User actor = requireActiveUser(actorId);
-        QuestionReport report = reportRepository.findWithDetailsById(reportId)
+        QuestionReport report = reportRepository.findForUpdateById(reportId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Report not found"));
 
         if (!ACTIVE_STATUSES.contains(report.getStatus())) {
@@ -251,9 +262,15 @@ public class QuestionReportServiceImpl implements QuestionReportService {
         toSave.add(report);
 
         if (dto.resolveAllForQuestion()) {
-            List<QuestionReport> siblings = reportRepository.findByQuestionIdAndStatusInAndIdNot(
+            List<QuestionReport> siblings = reportRepository.findActiveSiblingsForUpdate(
                     report.getQuestion().getId(), ACTIVE_STATUSES, report.getId());
             for (QuestionReport sibling : siblings) {
+                boolean lockedByOther = sibling.getStatus() == ReportStatus.IN_PROGRESS
+                        && !isAdmin
+                        && (sibling.getClaimedBy() == null || !sibling.getClaimedBy().getId().equals(actorId));
+                if (lockedByOther) {
+                    continue;
+                }
                 applyResolution(sibling, dto.status(), actor, note, now);
                 toSave.add(sibling);
             }
@@ -261,7 +278,9 @@ public class QuestionReportServiceImpl implements QuestionReportService {
 
         reportRepository.saveAllAndFlush(toSave);
 
-        if (dto.status() == ReportStatus.RESOLVED) {
+        boolean resolvedExternalReport = toSave.stream()
+                .anyMatch(r -> r.getReporter() != null && !actor.getId().equals(r.getReporter().getId()));
+        if (dto.status() == ReportStatus.RESOLVED && resolvedExternalReport) {
             badgeEvaluationService.evaluateReportMilestones(actor.getId());
         }
 

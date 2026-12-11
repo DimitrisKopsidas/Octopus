@@ -2,6 +2,7 @@ package com.dkopsidas.octopus.service.v2;
 
 import com.dkopsidas.octopus.domain.dto.QuestionResponseDto;
 import com.dkopsidas.octopus.domain.dto.v2.CreateQuestionReportDto;
+import com.dkopsidas.octopus.domain.dto.v2.CreatedQuestionReportDto;
 import com.dkopsidas.octopus.domain.dto.v2.QuestionReportDto;
 import com.dkopsidas.octopus.domain.dto.v2.ResolveQuestionReportDto;
 import com.dkopsidas.octopus.domain.entity.AuditAction;
@@ -28,6 +29,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -99,7 +101,27 @@ class QuestionReportServiceTest {
     }
 
     @Test
-    void createReport_savesReportTrimsCommentAndPublishesAudit() {
+    void createReport_mapsConcurrentUniqueViolationToConflict() {
+        UUID studentId = UUID.randomUUID();
+        User student = user(studentId, "student1", UserRole.STUDENT);
+        Question q = question(10L, true);
+
+        when(questionRepository.findById(10L)).thenReturn(Optional.of(q));
+        when(userRepository.findById(studentId)).thenReturn(Optional.of(student));
+        when(reportRepository.existsByReporterIdAndQuestionIdAndStatusIn(eq(studentId), eq(10L), anySet()))
+                .thenReturn(false);
+        when(reportRepository.saveAndFlush(any(QuestionReport.class)))
+                .thenThrow(new DataIntegrityViolationException("uk_question_reports_open_user_question"));
+
+        ResponseStatusException ex = assertThrows(
+                ResponseStatusException.class,
+                () -> service.createReport(10L, new CreateQuestionReportDto(ReportReason.TYPO, null, null), studentId)
+        );
+        assertEquals(HttpStatus.CONFLICT, ex.getStatusCode());
+    }
+
+    @Test
+    void createReport_returnsSlimDtoTrimsCommentAndNeverLoadsAnswers() {
         UUID studentId = UUID.randomUUID();
         UUID reportId = UUID.randomUUID();
         User student = user(studentId, "student1", UserRole.STUDENT);
@@ -115,20 +137,18 @@ class QuestionReportServiceTest {
             r.setCreated(Instant.now());
             return r;
         });
-        when(reportRepository.countActiveByQuestionIds(List.of(42L)))
-                .thenReturn(List.of(activeCount(42L, 3L)));
-        when(questionMapper.toDto(q)).thenReturn(questionDto(q));
 
-        QuestionReportDto dto = service.createReport(
+        CreatedQuestionReportDto dto = service.createReport(
                 42L,
                 new CreateQuestionReportDto(ReportReason.UNCLEAR, "  ασαφής διατύπωση  ", null),
                 studentId
         );
 
         assertEquals(reportId, dto.id());
+        assertEquals(42L, dto.questionId());
         assertEquals(ReportStatus.OPEN, dto.status());
         assertEquals("ασαφής διατύπωση", dto.comment());
-        assertEquals(2L, dto.otherOpenCount());
+        verify(questionMapper, never()).toDto(any(Question.class));
 
         ArgumentCaptor<AuditEvent> auditCaptor = ArgumentCaptor.forClass(AuditEvent.class);
         verify(eventPublisher).publishEvent(auditCaptor.capture());
@@ -136,32 +156,46 @@ class QuestionReportServiceTest {
     }
 
     @Test
-    void claimReport_whenAlreadyClaimed_throwsConflict() {
+    void claimReport_distinguishesSelfReclaimVsClaimedByOther() {
         UUID reportId = UUID.randomUUID();
         UUID helperId = UUID.randomUUID();
         User helper = user(helperId, "helper1", UserRole.HELPER);
-        QuestionReport alreadyClaimed = new QuestionReport();
-        alreadyClaimed.setId(reportId);
-        alreadyClaimed.setStatus(ReportStatus.IN_PROGRESS);
+        User other = user(UUID.randomUUID(), "helper2", UserRole.HELPER);
+
+        QuestionReport claimedByOther = new QuestionReport();
+        claimedByOther.setId(reportId);
+        claimedByOther.setStatus(ReportStatus.IN_PROGRESS);
+        claimedByOther.setClaimedBy(other);
 
         when(userRepository.findById(helperId)).thenReturn(Optional.of(helper));
         when(reportRepository.claimIfOpen(eq(reportId), eq(helper), any(Instant.class))).thenReturn(0);
-        when(reportRepository.findWithDetailsById(reportId)).thenReturn(Optional.of(alreadyClaimed));
+        when(reportRepository.findWithDetailsById(reportId)).thenReturn(Optional.of(claimedByOther));
 
-        ResponseStatusException ex = assertThrows(
+        ResponseStatusException otherEx = assertThrows(
                 ResponseStatusException.class,
                 () -> service.claimReport(reportId, helperId)
         );
-        assertEquals(HttpStatus.CONFLICT, ex.getStatusCode());
+        assertEquals(HttpStatus.CONFLICT, otherEx.getStatusCode());
+        assertTrue(otherEx.getReason().contains("άλλον helper"));
+
+        claimedByOther.setClaimedBy(helper);
+        ResponseStatusException selfEx = assertThrows(
+                ResponseStatusException.class,
+                () -> service.claimReport(reportId, helperId)
+        );
+        assertEquals(HttpStatus.CONFLICT, selfEx.getStatusCode());
+        assertTrue(selfEx.getReason().contains("ήδη αναλάβει"));
     }
 
     @Test
-    void releaseReport_rejectsDifferentHelperAndAllowsClaimer() {
+    void releaseReport_rejectsDifferentHelperAndAllowsClaimerOrAdmin() {
         UUID reportId = UUID.randomUUID();
         UUID ownerId = UUID.randomUUID();
         UUID otherHelperId = UUID.randomUUID();
+        UUID adminId = UUID.randomUUID();
         User owner = user(ownerId, "owner", UserRole.HELPER);
         User otherHelper = user(otherHelperId, "other", UserRole.HELPER);
+        User admin = user(adminId, "admin", UserRole.ADMIN);
         Question q = question(12L, true);
 
         QuestionReport report = new QuestionReport();
@@ -174,7 +208,7 @@ class QuestionReportServiceTest {
         report.setClaimedAt(Instant.now());
 
         when(userRepository.findById(otherHelperId)).thenReturn(Optional.of(otherHelper));
-        when(reportRepository.findWithDetailsById(reportId)).thenReturn(Optional.of(report));
+        when(reportRepository.findForUpdateById(reportId)).thenReturn(Optional.of(report));
 
         ResponseStatusException forbidden = assertThrows(
                 ResponseStatusException.class,
@@ -182,77 +216,128 @@ class QuestionReportServiceTest {
         );
         assertEquals(HttpStatus.FORBIDDEN, forbidden.getStatusCode());
 
-        when(userRepository.findById(ownerId)).thenReturn(Optional.of(owner));
+        // Admin override releases another helper's claim
+        when(userRepository.findById(adminId)).thenReturn(Optional.of(admin));
         when(reportRepository.saveAndFlush(any(QuestionReport.class))).thenAnswer(inv -> inv.getArgument(0));
         when(reportRepository.countActiveByQuestionIds(List.of(12L)))
                 .thenReturn(List.of(activeCount(12L, 1L)));
         when(questionMapper.toDto(q)).thenReturn(questionDto(q));
 
-        QuestionReportDto released = service.releaseReport(reportId, ownerId);
+        QuestionReportDto released = service.releaseReport(reportId, adminId);
         assertEquals(ReportStatus.OPEN, released.status());
         assertNull(released.claimedByUsername());
         assertNull(released.claimedAt());
     }
 
     @Test
-    void resolveReport_rejectsOtherHelperWhenLocked_andAllowsDirectResolveClearingClaim() {
+    void resolveReport_skipsSiblingClaimedByOtherHelperForNonAdmin() {
         UUID reportId = UUID.randomUUID();
-        UUID ownerId = UUID.randomUUID();
-        UUID otherHelperId = UUID.randomUUID();
-        User owner = user(ownerId, "owner", UserRole.HELPER);
-        User otherHelper = user(otherHelperId, "other", UserRole.HELPER);
+        UUID helperAId = UUID.randomUUID();
+        UUID helperBId = UUID.randomUUID();
+        User helperA = user(helperAId, "helperA", UserRole.HELPER);
+        User helperB = user(helperBId, "helperB", UserRole.HELPER);
         Question q = question(55L, true);
 
-        QuestionReport locked = new QuestionReport();
-        locked.setId(reportId);
-        locked.setQuestion(q);
-        locked.setReporter(user(UUID.randomUUID(), "rep", UserRole.STUDENT));
-        locked.setReason(ReportReason.WRONG_ANSWER);
-        locked.setStatus(ReportStatus.IN_PROGRESS);
-        locked.setClaimedBy(owner);
-        locked.setClaimedAt(Instant.now());
+        QuestionReport openReport = new QuestionReport();
+        openReport.setId(reportId);
+        openReport.setQuestion(q);
+        openReport.setReporter(user(UUID.randomUUID(), "rep1", UserRole.STUDENT));
+        openReport.setReason(ReportReason.WRONG_ANSWER);
+        openReport.setStatus(ReportStatus.OPEN);
 
-        when(userRepository.findById(otherHelperId)).thenReturn(Optional.of(otherHelper));
-        when(reportRepository.findWithDetailsById(reportId)).thenReturn(Optional.of(locked));
+        QuestionReport openSibling = new QuestionReport();
+        openSibling.setId(UUID.randomUUID());
+        openSibling.setQuestion(q);
+        openSibling.setReporter(user(UUID.randomUUID(), "rep2", UserRole.STUDENT));
+        openSibling.setReason(ReportReason.TYPO);
+        openSibling.setStatus(ReportStatus.OPEN);
 
-        ResponseStatusException lockedEx = assertThrows(
-                ResponseStatusException.class,
-                () -> service.resolveReport(
-                        reportId,
-                        new ResolveQuestionReportDto(ReportStatus.RESOLVED, "fixed", false),
-                        otherHelperId
-                )
-        );
-        assertEquals(HttpStatus.CONFLICT, lockedEx.getStatusCode());
+        QuestionReport claimedByBSibling = new QuestionReport();
+        claimedByBSibling.setId(UUID.randomUUID());
+        claimedByBSibling.setQuestion(q);
+        claimedByBSibling.setReporter(user(UUID.randomUUID(), "rep3", UserRole.STUDENT));
+        claimedByBSibling.setReason(ReportReason.UNCLEAR);
+        claimedByBSibling.setStatus(ReportStatus.IN_PROGRESS);
+        claimedByBSibling.setClaimedBy(helperB);
+        claimedByBSibling.setClaimedAt(Instant.now());
 
-        QuestionReport sibling = new QuestionReport();
-        sibling.setId(UUID.randomUUID());
-        sibling.setQuestion(q);
-        sibling.setReporter(user(UUID.randomUUID(), "rep2", UserRole.STUDENT));
-        sibling.setReason(ReportReason.TYPO);
-        sibling.setStatus(ReportStatus.OPEN);
-
-        when(userRepository.findById(ownerId)).thenReturn(Optional.of(owner));
-        when(reportRepository.findByQuestionIdAndStatusInAndIdNot(eq(55L), anySet(), eq(reportId)))
-                .thenReturn(List.of(sibling));
+        when(userRepository.findById(helperAId)).thenReturn(Optional.of(helperA));
+        when(reportRepository.findForUpdateById(reportId)).thenReturn(Optional.of(openReport));
+        when(reportRepository.findActiveSiblingsForUpdate(eq(55L), anySet(), eq(reportId)))
+                .thenReturn(List.of(openSibling, claimedByBSibling));
         when(reportRepository.saveAllAndFlush(anyList())).thenAnswer(inv -> inv.getArgument(0));
-        when(reportRepository.countActiveByQuestionIds(List.of(55L))).thenReturn(List.of());
+        when(reportRepository.countActiveByQuestionIds(List.of(55L)))
+                .thenReturn(List.of(activeCount(55L, 1L)));
         when(questionMapper.toDto(q)).thenReturn(questionDto(q));
 
         QuestionReportDto resolved = service.resolveReport(
                 reportId,
-                new ResolveQuestionReportDto(ReportStatus.RESOLVED, "  Διορθώθηκε η σωστή επιλογή  ", true),
-                ownerId
+                new ResolveQuestionReportDto(ReportStatus.RESOLVED, "Fixed", true),
+                helperAId
         );
 
         assertEquals(ReportStatus.RESOLVED, resolved.status());
-        assertNull(resolved.claimedByUsername());
-        assertNull(resolved.claimedAt());
-        assertEquals("owner", resolved.resolvedByUsername());
-        assertEquals("Διορθώθηκε η σωστή επιλογή", resolved.resolutionNote());
-        assertEquals(ReportStatus.RESOLVED, sibling.getStatus());
-        assertNull(sibling.getClaimedBy());
-        verify(badgeEvaluationService).evaluateReportMilestones(ownerId);
+        assertEquals(ReportStatus.RESOLVED, openSibling.getStatus());
+        // Sibling claimed by helperB must NOT be stolen or closed by helperA
+        assertEquals(ReportStatus.IN_PROGRESS, claimedByBSibling.getStatus());
+        assertEquals(helperB, claimedByBSibling.getClaimedBy());
+        assertEquals(1L, resolved.otherOpenCount());
+        verify(badgeEvaluationService).evaluateReportMilestones(helperAId);
+    }
+
+    @Test
+    void resolveReport_selfReportedDoesNotEvaluateFixerBadge() {
+        UUID reportId = UUID.randomUUID();
+        UUID helperId = UUID.randomUUID();
+        User helper = user(helperId, "helperSelf", UserRole.HELPER);
+        Question q = question(88L, true);
+
+        QuestionReport selfReport = new QuestionReport();
+        selfReport.setId(reportId);
+        selfReport.setQuestion(q);
+        selfReport.setReporter(helper);
+        selfReport.setReason(ReportReason.TYPO);
+        selfReport.setStatus(ReportStatus.OPEN);
+
+        when(userRepository.findById(helperId)).thenReturn(Optional.of(helper));
+        when(reportRepository.findForUpdateById(reportId)).thenReturn(Optional.of(selfReport));
+        when(reportRepository.saveAllAndFlush(anyList())).thenAnswer(inv -> inv.getArgument(0));
+        when(reportRepository.countActiveByQuestionIds(List.of(88L))).thenReturn(List.of());
+        when(questionMapper.toDto(q)).thenReturn(questionDto(q));
+
+        QuestionReportDto resolved = service.resolveReport(
+                reportId,
+                new ResolveQuestionReportDto(ReportStatus.RESOLVED, "Self-fixed", false),
+                helperId
+        );
+
+        assertEquals(ReportStatus.RESOLVED, resolved.status());
+        verify(badgeEvaluationService, never()).evaluateReportMilestones(any());
+    }
+
+    @Test
+    void resolveReport_rejectsInvalidTargetStatusAndAlreadyClosedReport() {
+        UUID reportId = UUID.randomUUID();
+        UUID adminId = UUID.randomUUID();
+        User admin = user(adminId, "admin1", UserRole.ADMIN);
+
+        ResponseStatusException badStatus = assertThrows(
+                ResponseStatusException.class,
+                () -> service.resolveReport(reportId, new ResolveQuestionReportDto(ReportStatus.OPEN, null, false), adminId)
+        );
+        assertEquals(HttpStatus.BAD_REQUEST, badStatus.getStatusCode());
+
+        QuestionReport alreadyResolved = new QuestionReport();
+        alreadyResolved.setId(reportId);
+        alreadyResolved.setStatus(ReportStatus.RESOLVED);
+        when(userRepository.findById(adminId)).thenReturn(Optional.of(admin));
+        when(reportRepository.findForUpdateById(reportId)).thenReturn(Optional.of(alreadyResolved));
+
+        ResponseStatusException closedEx = assertThrows(
+                ResponseStatusException.class,
+                () -> service.resolveReport(reportId, new ResolveQuestionReportDto(ReportStatus.RESOLVED, null, false), adminId)
+        );
+        assertEquals(HttpStatus.CONFLICT, closedEx.getStatusCode());
     }
 
     @Test
@@ -270,7 +355,7 @@ class QuestionReportServiceTest {
         openReport.setStatus(ReportStatus.OPEN);
 
         when(userRepository.findById(adminId)).thenReturn(Optional.of(admin));
-        when(reportRepository.findWithDetailsById(reportId)).thenReturn(Optional.of(openReport));
+        when(reportRepository.findForUpdateById(reportId)).thenReturn(Optional.of(openReport));
         when(reportRepository.saveAllAndFlush(anyList())).thenAnswer(inv -> inv.getArgument(0));
         when(reportRepository.countActiveByQuestionIds(List.of(77L))).thenReturn(List.of());
         when(questionMapper.toDto(q)).thenReturn(questionDto(q));
