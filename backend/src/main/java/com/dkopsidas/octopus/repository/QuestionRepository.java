@@ -48,13 +48,14 @@ public interface QuestionRepository extends JpaRepository<Question, Long> {
     @Query("select q.title from Question q where q.course.id = :courseId")
     List<String> findTitlesByCourseId(Long courseId);
 
-    @Query(value = """
-            SELECT u.username AS name, COUNT(*)::double precision AS value
+    @Query(value = "SELECT " + QuizAttemptRepository.PUBLIC_NAME + """
+             AS name, COUNT(*)::double precision AS value,
+                u.username AS username, u.role AS role
             FROM questions q
                 JOIN users u ON u.id = q.created_by
             WHERE q.is_active = true AND u.active = true
-            GROUP BY u.id, u.username
-            ORDER BY value DESC
+            GROUP BY u.id
+            ORDER BY value DESC, u.username ASC
             """, nativeQuery = true)
     List<LeaderboardRowDto> findQuestionsCreatedByUser();
 

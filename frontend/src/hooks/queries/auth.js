@@ -60,6 +60,7 @@ export function useUpdateMe() {
     onSuccess: (updatedUser) => {
       qc.setQueryData(qk.auth.me(), updatedUser)
       qc.invalidateQueries({ queryKey: qk.community.all })
+      qc.invalidateQueries({ queryKey: qk.leaderboard.all })
     },
   })
 }
