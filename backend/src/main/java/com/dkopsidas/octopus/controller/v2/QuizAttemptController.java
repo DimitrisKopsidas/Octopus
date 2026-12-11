@@ -11,6 +11,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
@@ -44,6 +45,25 @@ public class QuizAttemptController {
         return new ResponseEntity<>(attemptService.startCustomAttempt(courseId, dto, userId(jwt)), HttpStatus.CREATED);
     }
 
+    @PreAuthorize("isAuthenticated()")
+    @GetMapping(path = "/courses/{courseId}/mistakes/count")
+    public ResponseEntity<MistakesCountDto> getMistakesCount(
+            @PathVariable Long courseId,
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        return ResponseEntity.ok(attemptService.getMistakesCount(courseId, userId(jwt)));
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @PostMapping(path = "/courses/{courseId}/attempts/mistakes")
+    public ResponseEntity<AttemptStartResponseDto> startMistakesAttempt(
+            @PathVariable Long courseId,
+            @Valid @RequestBody(required = false) StartMistakesAttemptRequestDto dto,
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        return new ResponseEntity<>(attemptService.startMistakesAttempt(courseId, dto, userId(jwt)), HttpStatus.CREATED);
+    }
+
     @PostMapping(path = "/attempts/{attemptId}/submit")
     public ResponseEntity<AttemptDetailDto> submit(
             @PathVariable UUID attemptId,
@@ -59,12 +79,13 @@ public class QuizAttemptController {
             @RequestParam(required = false) Long courseId,
             @RequestParam(required = false) ExamType examType,
             @RequestParam(required = false) Boolean custom,
+            @RequestParam(required = false) Boolean mistakes,
             @RequestParam(required = false) Instant from,
             @RequestParam(required = false) Instant to,
             @PageableDefault(size = 20, sort = "finishedAt", direction = Sort.Direction.DESC) Pageable pageable
     ) {
         return ResponseEntity.ok(attemptService.listUserAttempts(
-                userId(jwt), courseId, examType, custom, from, to, pageable
+                userId(jwt), courseId, examType, custom, mistakes, from, to, pageable
         ));
     }
 

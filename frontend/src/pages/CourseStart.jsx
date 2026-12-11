@@ -14,6 +14,7 @@ import JourneyHero from '../components/course/JourneyHero'
 import SystematicStudyPanel from '../components/course/SystematicStudyPanel'
 import SandboxPanel from '../components/course/SandboxPanel'
 import StudyMaterialPanel from '../components/course/StudyMaterialPanel'
+import MistakesQuizPanel from '../components/course/MistakesQuizPanel'
 import t from '../content/courseStart.json'
 
 function CourseStart() {
@@ -52,6 +53,7 @@ function CourseStart() {
     totalCourseQuestions, SET_SIZE, quizzes, sandboxMax,
     count, setCount, durationSeconds, setDurationSeconds, timerOptions,
     canStart, starting, handleStart, handleStartQuiz,
+    mistakes, mistakesScope, setMistakesScope, mistakesDurationSeconds, setMistakesDurationSeconds, handleStartMistakes,
   } = useCourseStart(courseId)
 
   return (
@@ -146,6 +148,25 @@ function CourseStart() {
                   starting={starting}
                   canStart={canStart}
                   onStart={handleStart}
+                />
+              )}
+
+              {activeTab === 'mistakes' && (
+                <MistakesQuizPanel
+                  isLoggedIn={mistakes.isLoggedIn}
+                  loading={mistakes.loading}
+                  error={mistakes.error}
+                  counts={mistakes.counts}
+                  hasMidterm={hasMidterm}
+                  scope={mistakesScope}
+                  onScopeChange={setMistakesScope}
+                  durationSeconds={mistakesDurationSeconds}
+                  setDurationSeconds={setMistakesDurationSeconds}
+                  timerOptions={timerOptions}
+                  starting={starting}
+                  onStart={handleStartMistakes}
+                  onRetry={mistakes.onRetry}
+                  onGoToQuizzes={() => setActiveTab('systematic')}
                 />
               )}
             </div>

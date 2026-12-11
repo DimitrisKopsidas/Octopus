@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { attemptsApi, extractErrorMessage } from '../lib/api'
 import { useCourseQuizzes, useMe, useMyAttempt } from '../hooks/queries'
+import { examTypeMeta, attemptModeBadge } from '../lib/attemptLabels'
 import { useTestStore } from '../store/testStore'
 import { toast } from '../store/toastStore'
 import BackButton from '../components/ui/BackButton'
@@ -140,11 +141,16 @@ function AttemptDetail() {
         const mins = Math.round((new Date(attempt.expiresAt) - new Date(attempt.startedAt)) / 60000)
         if (mins >= 1) timerMinutes = Math.min(600, mins)
       }
-      const started = await attemptsApi.startCustom(attempt.courseId, {
-        examType: attempt.examType,
-        count: Math.max(1, attempt.questionCount),
-        timerMinutes,
-      })
+      const started = attempt.mistakes
+        ? await attemptsApi.startMistakes(attempt.courseId, {
+            examType: attempt.examType,
+            timerMinutes,
+          })
+        : await attemptsApi.startCustom(attempt.courseId, {
+            examType: attempt.examType,
+            count: Math.max(1, attempt.questionCount),
+            timerMinutes,
+          })
       startSession({
         attemptId: started.attemptId,
         quizId: null,
@@ -152,6 +158,7 @@ function AttemptDetail() {
         courseName: attempt.courseName,
         examType: started.examType,
         setNum: null,
+        isMistakes: Boolean(started.mistakes),
         nextQuizId: null,
         count: started.questions.length,
         durationSeconds: timerMinutes ? timerMinutes * 60 : null,
@@ -160,7 +167,11 @@ function AttemptDetail() {
       })
       navigate(`/test/${attempt.courseId}`)
     } catch (err) {
-      toast.error(extractErrorMessage(err, 'Σφάλμα επανεκκίνησης'))
+      if (attempt.mistakes && err?.response?.status === 409) {
+        toast.info('Δεν απομένουν λάθη σε αυτή την κατηγορία!')
+      } else {
+        toast.error(extractErrorMessage(err, 'Σφάλμα επανεκκίνησης'))
+      }
       setRestarting(false)
     }
   }
@@ -175,20 +186,20 @@ function AttemptDetail() {
         <div>
           <p className="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold mb-1 flex items-center gap-2 flex-wrap">
             <span>{attempt.courseName}</span>
-            <span
-              className={`normal-case tracking-normal px-1.5 py-0.5 rounded ${
-                attempt.examType === 'MIDTERM'
-                  ? 'text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40'
-                  : 'text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800'
-              }`}
-            >
-              {attempt.examType === 'MIDTERM' ? 'Πρόοδος' : 'Τελική Εξέταση'}
-            </span>
-            {attempt.setNum != null && (
-              <span className="normal-case tracking-normal text-brand-700 dark:text-brand-400 bg-brand-50 dark:bg-brand-950/40 px-1.5 py-0.5 rounded">
-                {t.setLabel.replace('{n}', attempt.setNum)}
-              </span>
-            )}
+            {(() => {
+              const examMeta = examTypeMeta(attempt.examType)
+              const modeMeta = attemptModeBadge(attempt, t.setLabel)
+              return (
+                <>
+                  <span className={`normal-case tracking-normal px-1.5 py-0.5 rounded ${examMeta.tone}`}>
+                    {examMeta.label}
+                  </span>
+                  <span className={`normal-case tracking-normal px-1.5 py-0.5 rounded ${modeMeta.tone}`}>
+                    {modeMeta.label}
+                  </span>
+                </>
+              )
+            })()}
             {attempt.late && (
               <span className="normal-case tracking-normal text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 px-1.5 py-0.5 rounded">
                 Εκπρόθεσμη υποβολή
@@ -221,7 +232,7 @@ function AttemptDetail() {
               disabled={restarting}
               className="px-4 py-2 rounded-md bg-brand-600 hover:bg-brand-700 disabled:opacity-50 text-white font-medium text-sm shadow-sm transition-colors"
             >
-              {restarting ? 'Φόρτωση…' : t.tryAgain}
+              {restarting ? 'Φόρτωση…' : attempt.mistakes ? 'Επανάληψη Λαθών' : t.tryAgain}
             </button>
           )}
         </div>

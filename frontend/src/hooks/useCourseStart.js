@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { attemptsApi, extractErrorMessage } from '../lib/api'
 import { useTestStore } from '../store/testStore'
-import { useCourse, useCourseQuizzes, useCourseSettings } from './queries'
+import { useCourse, useCourseQuizzes, useCourseSettings, useMe, useMistakesCount } from './queries'
 import { toast } from '../store/toastStore'
 import t from '../content/courseStart.json'
 
@@ -38,9 +38,16 @@ export function useCourseStart(courseId) {
   } = useCourseQuizzes(courseId, t.errorLoad)
 
   const [activeTab, setActiveTab] = useState('study')
+  const { user, isLoading: userLoading } = useMe()
+  const mistakesQuery = useMistakesCount(courseId, t.mistakes.error, {
+    enabled: activeTab === 'mistakes',
+  })
+
   const [examType, setExamType] = useState('EXAM')
   const [selectedCount, setSelectedCount] = useState(null)
   const [selectedDuration, setSelectedDuration] = useState(undefined) // undefined = use course default
+  const [mistakesScope, setMistakesScope] = useState('ALL') // 'ALL' | 'EXAM' | 'MIDTERM'
+  const [mistakesDurationSeconds, setMistakesDurationSeconds] = useState(null)
   const [starting, setStarting] = useState(false)
 
   const error = settingsError || coursesError || quizzesError
@@ -96,9 +103,35 @@ export function useCourseStart(courseId) {
     }))
   }, [settings])
 
+  const mistakes = {
+    isLoggedIn: Boolean(user),
+    loading: userLoading || (Boolean(user) && mistakesQuery.isPending),
+    error: mistakesQuery.error,
+    counts: mistakesQuery.counts,
+    onRetry: mistakesQuery.refetch,
+  }
+
   function handleExamTypeChange(nextType) {
     setExamType(nextType)
     setSelectedCount(null)
+  }
+
+  function launchAttempt(started, { quizId = null, nextQuizId = null, durationSec = null }) {
+    startSession({
+      attemptId: started.attemptId,
+      quizId,
+      courseId: started.courseId,
+      courseName: course?.name || t.fallbackTitle.replace('{courseId}', courseId),
+      examType: started.examType,
+      setNum: started.setNum,
+      isMistakes: Boolean(started.mistakes),
+      nextQuizId,
+      count: started.questions.length,
+      durationSeconds: durationSec,
+      expiresAt: started.expiresAt,
+      questions: started.questions,
+    })
+    navigate(`/test/${courseId}`)
   }
 
   async function handleStart() {
@@ -111,20 +144,7 @@ export function useCourseStart(courseId) {
         count,
         timerMinutes,
       })
-      startSession({
-        attemptId: started.attemptId,
-        quizId: null,
-        courseId: started.courseId,
-        courseName: course?.name || t.fallbackTitle.replace('{courseId}', courseId),
-        examType: started.examType,
-        setNum: null,
-        nextQuizId: null,
-        count: started.questions.length,
-        durationSeconds,
-        expiresAt: started.expiresAt,
-        questions: started.questions,
-      })
-      navigate(`/test/${courseId}`)
+      launchAttempt(started, { durationSec: durationSeconds })
     } catch (err) {
       toast.error(extractErrorMessage(err, t.errorStartTest))
       setStarting(false)
@@ -143,22 +163,32 @@ export function useCourseStart(courseId) {
       )
       const idx = quizzes.findIndex((q) => q.id === quiz.id)
       const nextQuizId = idx >= 0 && idx + 1 < quizzes.length ? quizzes[idx + 1].id : null
-      startSession({
-        attemptId: started.attemptId,
-        quizId: quiz.id,
-        courseId: started.courseId,
-        courseName: course?.name || t.fallbackTitle.replace('{courseId}', courseId),
-        examType: started.examType,
-        setNum: started.setNum,
-        nextQuizId,
-        count: started.questions.length,
-        durationSeconds: timerSec,
-        expiresAt: started.expiresAt,
-        questions: started.questions,
-      })
-      navigate(`/test/${courseId}`)
+      launchAttempt(started, { quizId: quiz.id, nextQuizId, durationSec: timerSec })
     } catch (err) {
       toast.error(extractErrorMessage(err, t.errorStartSet))
+      setStarting(false)
+    }
+  }
+
+  async function handleStartMistakes() {
+    if (starting || !user) return
+    setStarting(true)
+    try {
+      const showScopeToggle = hasMidterm || (mistakesQuery.counts?.midtermCount ?? 0) > 0
+      const effectiveScope = showScopeToggle ? mistakesScope : 'EXAM'
+      const timerMinutes = mistakesDurationSeconds ? Math.round(mistakesDurationSeconds / 60) : null
+      const started = await attemptsApi.startMistakes(courseId, {
+        examType: effectiveScope === 'ALL' ? null : effectiveScope,
+        timerMinutes,
+      })
+      launchAttempt(started, { durationSec: mistakesDurationSeconds })
+    } catch (err) {
+      if (err?.response?.status === 409) {
+        toast.info(t.mistakes.allDoneToast)
+        mistakesQuery.refetch()
+      } else {
+        toast.error(extractErrorMessage(err, t.errorStartMistakes))
+      }
       setStarting(false)
     }
   }
@@ -193,5 +223,11 @@ export function useCourseStart(courseId) {
     starting,
     handleStart,
     handleStartQuiz,
+    mistakes,
+    mistakesScope,
+    setMistakesScope,
+    mistakesDurationSeconds,
+    setMistakesDurationSeconds,
+    handleStartMistakes,
   }
 }

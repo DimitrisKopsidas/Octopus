@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useTestStore } from '../store/testStore'
 import { attemptsApi, extractErrorMessage } from '../lib/api'
-import { useCourseQuizzes, useMe } from '../hooks/queries'
+import { useCourseQuizzes, useMe, useMistakesCount } from '../hooks/queries'
+import { examTypeMeta, mistakesCountForExamType } from '../lib/attemptLabels'
 import { toast } from '../store/toastStore'
 import BackButton from '../components/ui/BackButton'
 import StatCard from '../components/ui/StatCard'
@@ -29,6 +30,10 @@ function Results() {
   const nextQuizId = useTestStore((s) => s.nextQuizId)
   const startSession = useTestStore((s) => s.startSession)
   const reset = useTestStore((s) => s.reset)
+
+  const { counts: mistakesCounts, isFetching: mistakesFetching } = useMistakesCount(courseId, undefined, {
+    enabled: Boolean(submittedResult?.attempt?.mistakes),
+  })
 
   const restartingRef = useRef(false) // suppresses the redirect guard during an intentional restart
   const [setActionLoading, setSetActionLoading] = useState(false)
@@ -63,6 +68,17 @@ function Results() {
         : 'text-rose-600 dark:text-rose-400'
 
   const timerMinutes = durationSeconds ? Math.round(durationSeconds / 60) : null
+  const isMistakes = Boolean(attempt.mistakes)
+  const liveMistakesCounts = mistakesFetching ? null : mistakesCounts
+  const remainingAfter = isMistakes
+    ? (mistakesCountForExamType(liveMistakesCounts, attempt.examType) ?? Math.max(0, total - correctCount))
+    : 0
+  const otherCategoryRemaining = isMistakes && attempt.examType != null && liveMistakesCounts
+    ? Math.max(0, (liveMistakesCounts.totalCount ?? 0) - remainingAfter)
+    : 0
+  const examMeta = attempt.examType === 'MIDTERM' || (isMistakes && attempt.examType == null)
+    ? examTypeMeta(attempt.examType)
+    : null
 
   function findNextQuizId(currentQuizId, examType) {
     const sameType = allQuizzes.filter((q) => q.examType === examType && q.questionCount > 0)
@@ -106,6 +122,43 @@ function Results() {
     }
   }
 
+  async function continueMistakes() {
+    if (setActionLoading) return
+    setSetActionLoading(true)
+    try {
+      const started = await attemptsApi.startMistakes(courseId, {
+        examType: attempt.examType,
+        timerMinutes,
+      })
+      restartingRef.current = true
+      startSession({
+        attemptId: started.attemptId,
+        quizId: null,
+        courseId: started.courseId,
+        courseName: attempt.courseName,
+        examType: started.examType,
+        setNum: null,
+        isMistakes: true,
+        nextQuizId: null,
+        count: started.questions.length,
+        durationSeconds,
+        expiresAt: started.expiresAt,
+        questions: started.questions,
+      })
+      navigate(`/test/${courseId}`)
+    } catch (err) {
+      if (err?.response?.status === 409) {
+        toast.info(t.mistakes.allDone)
+        reset()
+        navigate(`/courses/${courseId}/start`)
+        return
+      }
+      restartingRef.current = false
+      toast.error(extractErrorMessage(err, t.mistakes.errorContinue))
+      setSetActionLoading(false)
+    }
+  }
+
   async function startFixedQuiz(targetQuizId, errorFallback) {
     if (setActionLoading || !targetQuizId) return
     setSetActionLoading(true)
@@ -139,7 +192,7 @@ function Results() {
   return (
     <div>
       <div className="mb-6 flex items-center justify-between gap-3 flex-wrap">
-        <BackButton to="/courses" label={t.backLabel} />
+        <BackButton to={`/courses/${courseId}/start`} label={t.backLabel} />
         {user && (
           <Link
             to="/quizzes"
@@ -153,14 +206,19 @@ function Results() {
       <div className="mb-8">
         <p className="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold mb-1 flex items-center gap-2 flex-wrap">
           <span>{attempt.courseName}</span>
-          {attempt.examType === 'MIDTERM' && (
-            <span className="normal-case tracking-normal text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 px-1.5 py-0.5 rounded">
-              Πρόοδος
+          {examMeta && (
+            <span className={`normal-case tracking-normal px-1.5 py-0.5 rounded ${examMeta.tone}`}>
+              {examMeta.label}
             </span>
           )}
           {attempt.setNum != null && (
             <span className="normal-case tracking-normal text-brand-700 dark:text-brand-400 bg-brand-50 dark:bg-brand-950/40 px-1.5 py-0.5 rounded">
               {t.setLabel.replace('{n}', attempt.setNum)}
+            </span>
+          )}
+          {isMistakes && (
+            <span className="normal-case tracking-normal text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 px-1.5 py-0.5 rounded">
+              {t.mistakesLabel}
             </span>
           )}
           {attempt.late && (
@@ -172,7 +230,7 @@ function Results() {
         <h1 className="text-3xl font-bold text-slate-900 dark:text-slate-200">{t.title}</h1>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
+      <div className={`grid grid-cols-1 gap-4 mb-8 ${isMistakes ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3'}`}>
         <StatCard label={t.stats.correct}>
           <span className={`text-3xl font-bold ${scoreTone}`}>{correctCount}/{total}</span>
         </StatCard>
@@ -184,7 +242,27 @@ function Results() {
             {formatDuration(durationMs)}
           </span>
         </StatCard>
+        {isMistakes && (
+          <StatCard label={t.mistakes.remainingLabel}>
+            <span className="text-3xl font-bold text-slate-900 dark:text-slate-200 tabular-nums">
+              {remainingAfter}
+            </span>
+            {correctCount > 0 && (
+              <span className="ml-2 text-sm font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                −{correctCount}
+              </span>
+            )}
+          </StatCard>
+        )}
       </div>
+
+      {isMistakes && remainingAfter === 0 && (
+        <div className="mb-8 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/60 p-4 text-sm font-semibold text-emerald-700 dark:text-emerald-400">
+          {otherCategoryRemaining > 0
+            ? t.mistakes.allDoneScope.replace('{other}', otherCategoryRemaining)
+            : t.mistakes.allDone}
+        </div>
+      )}
 
       <div className="mb-6 flex items-center justify-between gap-3 flex-wrap">
         <h2 className="text-xl font-semibold text-slate-900 dark:text-slate-200">{t.reviewTitle}</h2>
@@ -209,6 +287,29 @@ function Results() {
                   className="px-4 py-2 rounded-md bg-brand-600 hover:bg-brand-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-medium shadow-sm transition-colors"
                 >
                   {setActionLoading ? 'Φόρτωση…' : t.nextChapter}
+                </button>
+              )}
+            </>
+          ) : isMistakes ? (
+            <>
+              <button
+                type="button"
+                onClick={tryAgain}
+                disabled={setActionLoading}
+                className="px-4 py-2 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 font-medium hover:border-brand-400 dark:hover:border-brand-600 hover:text-brand-700 dark:hover:text-brand-300 disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              >
+                {t.mistakes.backToCourse}
+              </button>
+              {remainingAfter > 0 && (
+                <button
+                  type="button"
+                  onClick={continueMistakes}
+                  disabled={setActionLoading || mistakesFetching}
+                  className="px-4 py-2 rounded-md bg-brand-600 hover:bg-brand-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-medium shadow-sm transition-colors cursor-pointer"
+                >
+                  {setActionLoading || mistakesFetching
+                    ? 'Φόρτωση…'
+                    : t.mistakes.continue.replace('{remaining}', remainingAfter)}
                 </button>
               )}
             </>

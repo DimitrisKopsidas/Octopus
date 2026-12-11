@@ -70,6 +70,7 @@ function QuizzesFilterModal({
                 <option value="" className={OPTION_CLASS}>Όλοι</option>
                 <option value="set" className={OPTION_CLASS}>Σετ Κουίζ</option>
                 <option value="custom" className={OPTION_CLASS}>Προσομοίωση</option>
+                <option value="mistakes" className={OPTION_CLASS}>Quiz Λαθών</option>
               </select>
               <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2.5 text-slate-400">
                 <ChevronDown className="w-4 h-4" />

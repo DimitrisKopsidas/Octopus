@@ -74,6 +74,25 @@ export function useCourseAttemptsCount(courseId) {
   return q.data ?? null
 }
 
+export function useMistakesCount(
+  courseId,
+  fallbackError = 'Σφάλμα φόρτωσης λαθών',
+  { enabled = true } = {},
+) {
+  const { user } = useMe()
+  const q = useQuery({
+    queryKey: qk.attempts.mistakesCount(courseId),
+    queryFn: () => attemptsApi.getMistakesCount(courseId),
+    enabled: enabled && Boolean(user) && courseId != null,
+    staleTime: 0,
+  })
+  return {
+    ...q,
+    counts: q.data ?? null,
+    error: q.error ? toMessage(q.error, fallbackError) : null,
+  }
+}
+
 export function useSubmitAttempt() {
   const qc = useQueryClient()
   return useMutation({
@@ -82,6 +101,7 @@ export function useSubmitAttempt() {
       if (detail?.attempt?.attemptId) {
         qc.setQueryData(qk.attempts.detail(detail.attempt.attemptId), detail)
       }
+      qc.removeQueries({ queryKey: ['attempts', 'mistakesCount'] })
       qc.invalidateQueries({ queryKey: qk.attempts.all })
       qc.invalidateQueries({ queryKey: qk.community.all })
       qc.invalidateQueries({ queryKey: qk.leaderboard.all })

@@ -51,6 +51,7 @@ export const qk = {
     detail: (attemptId) => ['attempts', 'detail', String(attemptId)],
     count: () => ['attempts', 'count'],
     courseCount: (courseId) => ['attempts', 'count', String(courseId)],
+    mistakesCount: (courseId) => ['attempts', 'mistakesCount', String(courseId)],
   },
   auth: {
     // The logged-in user. Login and logout invalidate this key; everything that

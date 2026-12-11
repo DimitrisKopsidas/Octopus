@@ -38,12 +38,15 @@ public class QuizAttempt {
     private Quiz quiz;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "exam_type", nullable = false, length = 16, updatable = false)
+    @Column(name = "exam_type", length = 16, updatable = false)
     private ExamType examType;
 
     // copy of quiz.setNum, kept when the quiz is gone; null = custom
     @Column(name = "set_num", updatable = false)
     private Integer setNum;
+
+    @Column(name = "is_mistakes", nullable = false, updatable = false)
+    private boolean mistakes = false;
 
     @Column(name = "question_count", nullable = false, updatable = false)
     private int questionCount;

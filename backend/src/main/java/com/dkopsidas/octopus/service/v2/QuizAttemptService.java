@@ -2,10 +2,11 @@ package com.dkopsidas.octopus.service.v2;
 
 import com.dkopsidas.octopus.domain.dto.v2.AttemptDetailDto;
 import com.dkopsidas.octopus.domain.dto.v2.AttemptStartResponseDto;
-import com.dkopsidas.octopus.domain.dto.v2.StartCustomAttemptRequestDto;
-import com.dkopsidas.octopus.domain.dto.v2.SubmitAttemptRequestDto;
-
 import com.dkopsidas.octopus.domain.dto.v2.AttemptSummaryDto;
+import com.dkopsidas.octopus.domain.dto.v2.MistakesCountDto;
+import com.dkopsidas.octopus.domain.dto.v2.StartCustomAttemptRequestDto;
+import com.dkopsidas.octopus.domain.dto.v2.StartMistakesAttemptRequestDto;
+import com.dkopsidas.octopus.domain.dto.v2.SubmitAttemptRequestDto;
 import com.dkopsidas.octopus.domain.entity.ExamType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -19,6 +20,10 @@ public interface QuizAttemptService {
 
     AttemptStartResponseDto startCustomAttempt(Long courseId, StartCustomAttemptRequestDto dto, UUID userId);
 
+    MistakesCountDto getMistakesCount(Long courseId, UUID userId);
+
+    AttemptStartResponseDto startMistakesAttempt(Long courseId, StartMistakesAttemptRequestDto dto, UUID userId);
+
     AttemptDetailDto submit(UUID attemptId, SubmitAttemptRequestDto dto, UUID userId);
 
     Page<AttemptSummaryDto> listUserAttempts(
@@ -26,6 +31,7 @@ public interface QuizAttemptService {
             Long courseId,
             ExamType examType,
             Boolean custom,
+            Boolean mistakes,
             Instant from,
             Instant to,
             Pageable pageable
