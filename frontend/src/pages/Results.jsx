@@ -338,7 +338,7 @@ function Results() {
 
       <div className="space-y-4">
         {questions.map((q, i) => (
-          <ReviewCard key={q.id} index={i + 1} question={q} />
+          <ReviewCard key={q.id} index={i + 1} question={q} attemptId={attempt.attemptId} />
         ))}
       </div>
     </div>

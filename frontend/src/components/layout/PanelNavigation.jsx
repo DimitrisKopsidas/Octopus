@@ -10,7 +10,7 @@ import {
   Sliders,
   Shield,
 } from 'lucide-react'
-import { useMe } from '../../hooks/queries'
+import { useMe, useReportCounts } from '../../hooks/queries'
 import { ROLE } from '../../lib/roles'
 
 export default function PanelNavigation({ activeTab }) {
@@ -19,7 +19,10 @@ export default function PanelNavigation({ activeTab }) {
   const currentPath = activeTab || location.pathname
 
   const isAdmin = user?.role === ROLE.ADMIN
+  const canViewReports = user?.role === ROLE.HELPER || isAdmin
   const isAdminSection = currentPath.startsWith('/admin-panel')
+  const { counts: reportCounts } = useReportCounts({ enabled: !isAdminSection && canViewReports })
+  const pendingReports = reportCounts?.pendingCount ?? 0
 
   // Control Panel sub-routes
   const isControlOverview = currentPath === '/control-panel'
@@ -97,6 +100,17 @@ export default function PanelNavigation({ activeTab }) {
             <Link to="/control-panel/reports" className={tabClass(isReports)}>
               <Flag className="w-4 h-4" />
               <span>Αναφορές</span>
+              {pendingReports > 0 && (
+                <span
+                  className={`px-1.5 py-0.5 rounded-full text-[11px] font-bold tabular-nums leading-none ${
+                    isReports
+                      ? 'bg-white/25 text-white dark:bg-slate-950/25 dark:text-slate-950'
+                      : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                  }`}
+                >
+                  {pendingReports}
+                </span>
+              )}
             </Link>
           </>
         ) : (

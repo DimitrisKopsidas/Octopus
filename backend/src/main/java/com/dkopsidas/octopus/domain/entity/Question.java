@@ -5,6 +5,7 @@ import com.fasterxml.jackson.annotation.JsonManagedReference;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
+import org.hibernate.annotations.BatchSize;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -39,6 +40,7 @@ public class Question {
             cascade = CascadeType.ALL//Saving a Question also saves its Answers; no orphanRemoval: answers are soft-deleted (FKs from attempt_answers, bundle_answers)
     )
     @OrderBy("id ASC")// σταθερή σειρά από τη βάση· το quiz τις ανακατεύει στο frontend
+    @BatchSize(size = 50)
     private List<Answer> answers = new ArrayList<>();
 
     @ManyToOne(fetch = FetchType.LAZY)

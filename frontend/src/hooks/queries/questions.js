@@ -30,6 +30,7 @@ function useInvalidateCourseContent() {
     qc.invalidateQueries({ queryKey: qk.courses.withContent() })
     qc.invalidateQueries({ queryKey: qk.courses.countWithContent() })
     qc.invalidateQueries({ queryKey: qk.leaderboard.all })
+    qc.invalidateQueries({ queryKey: qk.reports.all })
   }
 }
 

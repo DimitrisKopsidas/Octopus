@@ -288,7 +288,7 @@ function AttemptDetail() {
       ) : (
         <div className="space-y-4">
           {filteredQuestions.map((q) => (
-            <ReviewCard key={q.id} index={questions.indexOf(q) + 1} question={q} />
+            <ReviewCard key={q.id} index={questions.indexOf(q) + 1} question={q} attemptId={attemptId} />
           ))}
         </div>
       )}

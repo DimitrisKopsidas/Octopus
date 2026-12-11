@@ -98,6 +98,11 @@ export const qk = {
     summary: () => ['community', 'summary'],
     activity: (params) => ['community', 'activity', params],
   },
+  reports: {
+    all: ['reports'],
+    list: (params) => ['reports', 'list', params],
+    count: () => ['reports', 'count'],
+  },
 }
 
 // Shared error mapper so every hook surfaces the same Greek message shape the

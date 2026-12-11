@@ -1,0 +1,128 @@
+package com.dkopsidas.octopus.controller.v2;
+
+import com.dkopsidas.octopus.domain.dto.v2.CreatedQuestionReportDto;
+import com.dkopsidas.octopus.domain.entity.ReportReason;
+import com.dkopsidas.octopus.domain.entity.ReportStatus;
+import com.dkopsidas.octopus.domain.entity.User;
+import com.dkopsidas.octopus.domain.entity.UserRole;
+import com.dkopsidas.octopus.security.AccessTokenService;
+import com.dkopsidas.octopus.service.v2.QuestionReportService;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.time.Instant;
+import java.util.UUID;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+class QuestionReportControllerTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private AccessTokenService accessTokenService;
+
+    @MockitoBean
+    private QuestionReportService reportService;
+
+    @Test
+    void anonymousUserIsRejectedWith401() throws Exception {
+        mockMvc.perform(post("/api/v2/questions/1/reports")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"TYPO\"}"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/api/v2/reports"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void studentCannotListReportsButCanCreateSlimReportWithoutAnswerLeak() throws Exception {
+        UUID studentId = UUID.randomUUID();
+        UUID reportId = UUID.randomUUID();
+        String studentBearer = bearer(studentId, "student_mvc", UserRole.STUDENT);
+
+        mockMvc.perform(get("/api/v2/reports")
+                        .header(HttpHeaders.AUTHORIZATION, studentBearer))
+                .andExpect(status().isForbidden());
+
+        when(reportService.createReport(eq(42L), any(), eq(studentId)))
+                .thenReturn(new CreatedQuestionReportDto(
+                        reportId, 42L, ReportStatus.OPEN, ReportReason.WRONG_ANSWER, "bad option", Instant.now()));
+
+        mockMvc.perform(post("/api/v2/questions/42/reports")
+                        .header(HttpHeaders.AUTHORIZATION, studentBearer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"WRONG_ANSWER\",\"comment\":\"bad option\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(reportId.toString()))
+                .andExpect(jsonPath("$.questionId").value(42))
+                .andExpect(jsonPath("$.question").doesNotExist())
+                .andExpect(jsonPath("$.otherOpenCount").doesNotExist());
+    }
+
+    @Test
+    void createReportRejectsInvalidPayloadWith400() throws Exception {
+        UUID studentId = UUID.randomUUID();
+        String studentBearer = bearer(studentId, "student_val", UserRole.STUDENT);
+        String tooLong = "x".repeat(1001);
+
+        mockMvc.perform(post("/api/v2/questions/42/reports")
+                        .header(HttpHeaders.AUTHORIZATION, studentBearer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"comment\":\"missing reason\"}"))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(post("/api/v2/questions/42/reports")
+                        .header(HttpHeaders.AUTHORIZATION, studentBearer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"TYPO\",\"comment\":\"" + tooLong + "\"}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void listReportsSanitizesUnknownSortProperty() throws Exception {
+        UUID helperId = UUID.randomUUID();
+        String helperBearer = bearer(helperId, "helper_mvc", UserRole.HELPER);
+        when(reportService.listReports(any(), any(), any(), eq(false), eq(helperId), any(Pageable.class)))
+                .thenReturn(Page.empty());
+
+        mockMvc.perform(get("/api/v2/reports?sort=nonExistentField,asc")
+                        .header(HttpHeaders.AUTHORIZATION, helperBearer))
+                .andExpect(status().isOk());
+
+        verify(reportService).listReports(
+                any(), any(), any(), eq(false), eq(helperId),
+                argThat(p -> p.getSort().getOrderFor("created") != null
+                        && p.getSort().getOrderFor("nonExistentField") == null)
+        );
+    }
+
+    private String bearer(UUID id, String username, UserRole role) {
+        User u = new User();
+        u.setId(id);
+        u.setUsername(username);
+        u.setRole(role);
+        u.setActive(true);
+        return "Bearer " + accessTokenService.issueFor(u).value();
+    }
+}

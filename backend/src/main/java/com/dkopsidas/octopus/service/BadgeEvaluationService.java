@@ -8,5 +8,7 @@ public interface BadgeEvaluationService {
 
     void evaluateQuizMilestones(UUID userId);
 
+    void evaluateReportMilestones(UUID userId);
+
     void recordNewMember(UUID userId);
 }

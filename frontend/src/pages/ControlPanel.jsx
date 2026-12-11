@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { useMe, useCourses, useCoursesWithContent } from '../hooks/queries'
+import { useMe, useCourses, useCoursesWithContent, useReportCounts } from '../hooks/queries'
 import PanelNavigation from '../components/layout/PanelNavigation'
 import t from '../content/controlPanel.json'
 
@@ -7,9 +7,17 @@ export default function ControlPanel() {
   const { user } = useMe()
   const { data: courses } = useCourses()
   const { data: withContentIds } = useCoursesWithContent()
+  const { counts: reportCounts } = useReportCounts()
 
   const safeCoursesCount = courses?.length ?? 0
   const activeContentCount = withContentIds?.size ?? 0
+  const pendingReports = reportCounts?.pendingCount ?? 0
+  const reportsBadgeLabel =
+    pendingReports === 0
+      ? t.cards.reports.badgeZero
+      : pendingReports === 1
+        ? '1 Εκκρεμότητα'
+        : `${pendingReports} Εκκρεμότητες`
 
   return (
     <div className="space-y-8 animate-fade-up">
@@ -43,6 +51,11 @@ export default function ControlPanel() {
               className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-sm shadow-lg shadow-amber-500/25 transition-all transform hover:-translate-y-0.5"
             >
               <span>🚩 Αναφορές</span>
+              {pendingReports > 0 && (
+                <span className="px-2 py-0.5 rounded-full bg-slate-950/15 text-slate-950 text-xs font-extrabold tabular-nums">
+                  {pendingReports}
+                </span>
+              )}
             </Link>
           </div>
         </div>
@@ -85,8 +98,14 @@ export default function ControlPanel() {
               <div className="w-14 h-14 rounded-2xl bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-900/60 text-amber-500 flex items-center justify-center text-2xl shadow-sm">
                 🚩
               </div>
-              <span className="px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                {t.cards.reports.badgeZero}
+              <span
+                className={`px-3 py-1 rounded-full text-xs font-bold border tabular-nums ${
+                  pendingReports > 0
+                    ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30'
+                    : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
+                }`}
+              >
+                {reportsBadgeLabel}
               </span>
             </div>
 

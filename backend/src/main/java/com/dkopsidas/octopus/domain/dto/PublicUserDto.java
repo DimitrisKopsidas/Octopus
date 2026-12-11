@@ -33,7 +33,8 @@ public record PublicUserDto(
             long questionsCreated,
             long coursesPracticed,
             long perfectQuizzes,
-            long nightOwlQuizzes
+            long nightOwlQuizzes,
+            long resolvedReports
     ) {}
 
     /** Headline numbers for the Community hero. Active users only. */
