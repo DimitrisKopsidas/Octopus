@@ -12,6 +12,7 @@ public record AttemptStartResponseDto(
         ExamType examType,
         // null = custom quiz
         Integer setNum,
+        boolean mistakes,
         // null = no timer
         Instant expiresAt,
         List<AttemptQuestionDto> questions

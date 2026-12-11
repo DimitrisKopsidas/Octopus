@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { ChevronDown, SlidersHorizontal } from 'lucide-react'
 import { useCourses, useMe, useMyAttempts } from '../hooks/queries'
 import QuizzesFilterModal from '../components/quizzes/QuizzesFilterModal'
+import { examTypeMeta, attemptModeBadge } from '../lib/attemptLabels'
 import Skeleton from '../components/ui/Skeleton'
 import ErrorState from '../components/ui/ErrorState'
 import Pagination from '../components/ui/Pagination'
@@ -91,8 +92,12 @@ function Quizzes() {
     }
     if (filters.courseId) params.courseId = Number(filters.courseId)
     if (filters.examType) params.examType = filters.examType
-    if (filters.mode === 'custom') params.custom = true
+    if (filters.mode === 'custom') {
+      params.custom = true
+      params.mistakes = false
+    }
     if (filters.mode === 'set') params.custom = false
+    if (filters.mode === 'mistakes') params.mistakes = true
     if (from) params.from = from
     if (to) params.to = to
     return params
@@ -292,18 +297,20 @@ function Quizzes() {
                         <h2 className="font-semibold text-slate-900 dark:text-slate-100 truncate">
                           {a.courseName}
                         </h2>
-                        <span
-                          className={`text-[11px] font-semibold px-2 py-0.5 rounded ${
-                            a.examType === 'MIDTERM'
-                              ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300'
-                              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                          }`}
-                        >
-                          {a.examType === 'MIDTERM' ? 'Πρόοδος' : 'Τελική'}
-                        </span>
-                        <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-brand-50 dark:bg-brand-950/40 text-brand-700 dark:text-brand-300">
-                          {a.setNum != null ? `Σετ ${a.setNum}` : 'Προσομοίωση'}
-                        </span>
+                        {(() => {
+                          const examMeta = examTypeMeta(a.examType)
+                          const modeMeta = attemptModeBadge(a)
+                          return (
+                            <>
+                              <span className={`text-[11px] font-semibold px-2 py-0.5 rounded ${examMeta.tone}`}>
+                                {examMeta.shortLabel}
+                              </span>
+                              <span className={`text-[11px] font-semibold px-2 py-0.5 rounded ${modeMeta.tone}`}>
+                                {modeMeta.label}
+                              </span>
+                            </>
+                          )
+                        })()}
                         {a.late && (
                           <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300">
                             Εκπρόθεσμο

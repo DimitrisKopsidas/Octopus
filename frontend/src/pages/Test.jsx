@@ -10,6 +10,7 @@ import { useCountdown } from '../hooks/useCountdown'
 import { useFlash } from '../hooks/useFlash'
 import { useTestKeyboard } from '../hooks/useTestKeyboard'
 import { isMultiAnswer, getChosenIds, toSubmitAnswersPayload } from '../lib/scoring'
+import { examTypeMeta } from '../lib/attemptLabels'
 import { toast } from '../store/toastStore'
 import ConfirmModal from '../components/ui/ConfirmModal'
 import Countdown from '../components/ui/Countdown'
@@ -38,6 +39,7 @@ function Test() {
   const courseName = useTestStore((s) => s.courseName)
   const examType = useTestStore((s) => s.examType)
   const setNum = useTestStore((s) => s.setNum)
+  const isMistakes = useTestStore((s) => s.isMistakes)
   const selectAnswer = useTestStore((s) => s.selectAnswer)
   const toggleAnswer = useTestStore((s) => s.toggleAnswer)
   const clearAnswer = useTestStore((s) => s.clearAnswer)
@@ -215,20 +217,33 @@ function Test() {
   const timerMin = remaining != null ? Math.floor(Math.max(0, remaining) / 60) : 0
   const timerSec = remaining != null ? Math.max(0, remaining) % 60 : 0
 
+  const examMeta = examType === 'MIDTERM' || (isMistakes && examType == null) ? examTypeMeta(examType) : null
+
+  const sessionBadges = (
+    <>
+      {examMeta && (
+        <span className={`normal-case tracking-normal px-1.5 py-0.5 rounded ${examMeta.tone}`}>
+          {examMeta.label}
+        </span>
+      )}
+      {setNum != null && (
+        <span className="normal-case tracking-normal text-brand-700 dark:text-brand-400 bg-brand-50 dark:bg-brand-950/40 px-1.5 py-0.5 rounded">
+          {t.setLabel.replace('{n}', setNum)}
+        </span>
+      )}
+      {isMistakes && (
+        <span className="normal-case tracking-normal text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 px-1.5 py-0.5 rounded">
+          {t.mistakesLabel}
+        </span>
+      )}
+    </>
+  )
+
   const questionMeta = (
     <>
       <p className="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold flex items-center gap-2 flex-wrap">
         <span>{courseName}</span>
-        {examType === 'MIDTERM' && (
-          <span className="normal-case tracking-normal text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 px-1.5 py-0.5 rounded">
-            Πρόοδος
-          </span>
-        )}
-        {setNum != null && (
-          <span className="normal-case tracking-normal text-brand-700 dark:text-brand-400 bg-brand-50 dark:bg-brand-950/40 px-1.5 py-0.5 rounded">
-            {t.setLabel.replace('{n}', setNum)}
-          </span>
-        )}
+        {sessionBadges}
       </p>
       <p className="text-sm text-slate-700 dark:text-slate-300 mt-1">
         {t.questionLabelTemplate.split('{current}')[0]}
@@ -392,16 +407,7 @@ function Test() {
           <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-5">
             <p className="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold flex items-center gap-2 flex-wrap">
               <span className="truncate">{courseName}</span>
-              {examType === 'MIDTERM' && (
-                <span className="normal-case tracking-normal text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 px-1.5 py-0.5 rounded">
-                  Πρόοδος
-                </span>
-              )}
-              {setNum != null && (
-                <span className="normal-case tracking-normal text-brand-700 dark:text-brand-400 bg-brand-50 dark:bg-brand-950/40 px-1.5 py-0.5 rounded">
-                  {t.setLabel.replace('{n}', setNum)}
-                </span>
-              )}
+              {sessionBadges}
             </p>
 
             <div className="mt-3 flex items-baseline gap-1.5">

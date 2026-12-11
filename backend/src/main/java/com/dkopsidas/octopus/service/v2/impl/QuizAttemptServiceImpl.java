@@ -73,6 +73,38 @@ public class QuizAttemptServiceImpl implements QuizAttemptService {
         return start(attempt, questions, dto.timerMinutes(), userId);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public MistakesCountDto getMistakesCount(Long courseId, UUID userId) {
+        if (!courseRepository.existsById(courseId)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Course not found");
+        }
+        QuestionRepository.MistakesCountProjection counts = questionRepository.countMistakesByCourseAndUser(courseId, userId);
+        long examCount = counts == null || counts.getExamCount() == null ? 0L : counts.getExamCount();
+        long midtermCount = counts == null || counts.getMidtermCount() == null ? 0L : counts.getMidtermCount();
+        return new MistakesCountDto(examCount, midtermCount, examCount + midtermCount);
+    }
+
+    @Override
+    @Transactional
+    public AttemptStartResponseDto startMistakesAttempt(Long courseId, StartMistakesAttemptRequestDto dto, UUID userId) {
+        if (!courseRepository.existsById(courseId)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Course not found");
+        }
+        ExamType examType = dto == null ? null : dto.examType();
+        Integer requestedCount = dto == null ? null : dto.count();
+        Integer timerMinutes = dto == null ? null : dto.timerMinutes();
+        int limit = requestedCount == null ? Integer.MAX_VALUE : requestedCount;
+
+        QuizAttempt attempt = new QuizAttempt();
+        attempt.setCourse(courseRepository.getReferenceById(courseId));
+        attempt.setExamType(examType);
+        attempt.setMistakes(true);
+        List<Question> questions = questionRepository.findRandomMistakes(
+                courseId, userId, examType == null ? null : examType.name(), limit);
+        return start(attempt, questions, timerMinutes, userId);
+    }
+
     private AttemptStartResponseDto start(QuizAttempt attempt, List<Question> questions, Integer timerMinutes, UUID userId) {
         if (questions.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "No active questions to serve");
@@ -99,7 +131,7 @@ public class QuizAttemptServiceImpl implements QuizAttemptService {
                 })
                 .toList();
         return new AttemptStartResponseDto(saved.getId(), saved.getCourse().getId(), saved.getExamType(),
-                saved.getSetNum(), saved.getExpiresAt(), questionDtos);
+                saved.getSetNum(), saved.isMistakes(), saved.getExpiresAt(), questionDtos);
     }
 
     @Override
@@ -168,7 +200,11 @@ public class QuizAttemptServiceImpl implements QuizAttemptService {
                 attempt.getId().toString(),
                 "Completed quiz in course \"" + attempt.getCourse().getName() + "\" (#" + attempt.getCourse().getId() + ")"
                         + ": score " + correctCount + "/" + attempt.getQuestionCount()
-                        + (attempt.getSetNum() != null ? ", " + attempt.getExamType() + " set #" + attempt.getSetNum() : ", custom test")
+                        + (attempt.getSetNum() != null
+                                ? ", " + attempt.getExamType() + " set #" + attempt.getSetNum()
+                                : attempt.isMistakes()
+                                        ? ", mistakes quiz" + (attempt.getExamType() != null ? " (" + attempt.getExamType() + ")" : " (ALL)")
+                                        : ", custom test")
                         + (attempt.getStartedAt() != null
                                 ? ", time " + Duration.between(attempt.getStartedAt(), now).toSeconds() + "s" : "")
                         + (attempt.isLate() ? ", late" : "")
@@ -183,6 +219,7 @@ public class QuizAttemptServiceImpl implements QuizAttemptService {
             Long courseId,
             ExamType examType,
             Boolean custom,
+            Boolean mistakes,
             Instant from,
             Instant to,
             Pageable pageable
@@ -201,6 +238,11 @@ public class QuizAttemptServiceImpl implements QuizAttemptService {
                 predicates.add(Boolean.TRUE.equals(custom)
                         ? cb.isNull(root.get("setNum"))
                         : cb.isNotNull(root.get("setNum")));
+            }
+            if (mistakes != null) {
+                predicates.add(Boolean.TRUE.equals(mistakes)
+                        ? cb.isTrue(root.get("mistakes"))
+                        : cb.isFalse(root.get("mistakes")));
             }
             if (from != null) {
                 predicates.add(cb.greaterThanOrEqualTo(root.get("finishedAt"), from));
@@ -246,7 +288,7 @@ public class QuizAttemptServiceImpl implements QuizAttemptService {
 
     private AttemptSummaryDto toSummary(QuizAttempt a) {
         return new AttemptSummaryDto(a.getId(), a.getCourse().getId(), a.getCourse().getName(),
-                a.getQuiz() == null ? null : a.getQuiz().getId(), a.getExamType(), a.getSetNum(),
+                a.getQuiz() == null ? null : a.getQuiz().getId(), a.getExamType(), a.getSetNum(), a.isMistakes(),
                 a.getCorrectCount(), a.getQuestionCount(), a.getStartedAt(), a.getFinishedAt(),
                 a.getExpiresAt(), a.isLate());
     }

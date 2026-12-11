@@ -14,6 +14,7 @@ public record AttemptSummaryDto(
         ExamType examType,
         // null = custom quiz
         Integer setNum,
+        boolean mistakes,
         int correctCount,
         int questionCount,
         Instant startedAt,

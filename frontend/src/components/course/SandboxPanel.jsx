@@ -1,6 +1,6 @@
 // Custom test settings (count slider + timer). Used by CourseStart (step 3).
-import { useState } from 'react'
-import TimerOption from './TimerOption'
+import ExamTypeToggle from './ExamTypeToggle'
+import TimerPicker from './TimerPicker'
 import t from '../../content/courseStart.json'
 
 function SandboxPanel({
@@ -17,26 +17,6 @@ function SandboxPanel({
   canStart,
   onStart,
 }) {
-  const [customMinutes, setCustomMinutes] = useState('')
-
-  function handlePresetClick(value) {
-    setCustomMinutes('')
-    setDurationSeconds(value)
-  }
-
-  function handleCustomChange(e) {
-    const val = e.target.value
-    setCustomMinutes(val)
-    const parsed = parseInt(val, 10)
-    if (!isNaN(parsed) && parsed > 0) {
-      setDurationSeconds(Math.min(parsed, 600) * 60)
-    } else if (val === '') {
-      setDurationSeconds(null)
-    }
-  }
-
-  const isCustomActive = customMinutes !== '' && timerOptions.every((opt) => opt.value !== durationSeconds)
-
   return (
     <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
       <header className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/30">
@@ -50,30 +30,7 @@ function SandboxPanel({
             <label className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-2 block">
               Κατηγορία εξέτασης
             </label>
-            <div className="flex gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-950">
-              <button
-                type="button"
-                onClick={() => onExamTypeChange('EXAM')}
-                className={`flex-1 py-2 text-sm font-medium rounded-md transition-colors text-center ${
-                  examType === 'EXAM'
-                    ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-200 shadow-sm'
-                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300'
-                }`}
-              >
-                Τελική Εξέταση
-              </button>
-              <button
-                type="button"
-                onClick={() => onExamTypeChange('MIDTERM')}
-                className={`flex-1 py-2 text-sm font-medium rounded-md transition-colors text-center ${
-                  examType === 'MIDTERM'
-                    ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-200 shadow-sm'
-                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300'
-                }`}
-              >
-                Πρόοδος
-              </button>
-            </div>
+            <ExamTypeToggle value={examType} onChange={onExamTypeChange} />
           </section>
         )}
 
@@ -108,35 +65,11 @@ function SandboxPanel({
           </div>
         </section>
 
-        <section>
-          <label className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-3 block">
-            {t.sandbox.timerLabel}
-          </label>
-          <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
-            {timerOptions.map((opt) => (
-              <TimerOption
-                key={String(opt.value)}
-                label={opt.label}
-                active={!isCustomActive && durationSeconds === opt.value}
-                onClick={() => handlePresetClick(opt.value)}
-                className="sm:flex-1 sm:min-w-[92px]"
-              />
-            ))}
-            <input
-              type="number"
-              min={1}
-              max={600}
-              placeholder="Άλλο (λεπτά)"
-              value={customMinutes}
-              onChange={handleCustomChange}
-              className={`px-3 py-2 rounded-md text-sm font-medium transition-colors text-center sm:flex-1 sm:min-w-[92px] [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${
-                isCustomActive
-                  ? 'bg-brand-600 text-white shadow-sm placeholder-white/70'
-                  : 'bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-brand-400 dark:hover:border-brand-600 placeholder-slate-400 dark:placeholder-slate-500'
-              }`}
-            />
-          </div>
-        </section>
+        <TimerPicker
+          durationSeconds={durationSeconds}
+          setDurationSeconds={setDurationSeconds}
+          timerOptions={timerOptions}
+        />
       </div>
 
       <footer className="flex items-center justify-center gap-2 px-6 py-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/50">

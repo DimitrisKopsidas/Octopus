@@ -7,8 +7,9 @@ const initialState = {
   quizId: null,          // UUID of fixed quiz, null for custom attempt
   courseId: null,
   courseName: '',
-  examType: 'EXAM',      // 'EXAM' | 'MIDTERM'
-  setNum: null,          // 1-indexed set number, null for custom attempt
+  examType: 'EXAM',      // 'EXAM' | 'MIDTERM' | null (mixed mistakes quiz)
+  setNum: null,          // 1-indexed set number, null for custom / mistakes attempt
+  isMistakes: false,     // true for mistakes-review attempts
   nextQuizId: null,      // UUID of next quiz in same examType, null if none
   count: 0,
   durationSeconds: null, // null = no timer (kept for redo with same timer)
@@ -56,6 +57,7 @@ export const useTestStore = create(
         courseName,
         examType = 'EXAM',
         setNum = null,
+        isMistakes = false,
         nextQuizId = null,
         count,
         durationSeconds = null,
@@ -69,6 +71,7 @@ export const useTestStore = create(
           courseName,
           examType,
           setNum,
+          isMistakes,
           nextQuizId,
           count: count ?? questions.length,
           durationSeconds,
@@ -150,6 +153,7 @@ export const useTestStore = create(
         courseName: state.courseName,
         examType: state.examType,
         setNum: state.setNum,
+        isMistakes: state.isMistakes,
         nextQuizId: state.nextQuizId,
         count: state.count,
         durationSeconds: state.durationSeconds,

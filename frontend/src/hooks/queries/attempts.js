@@ -74,6 +74,21 @@ export function useCourseAttemptsCount(courseId) {
   return q.data ?? null
 }
 
+export function useMistakesCount(courseId, fallbackError = 'Σφάλμα φόρτωσης λαθών') {
+  const { user } = useMe()
+  const q = useQuery({
+    queryKey: qk.attempts.mistakesCount(courseId),
+    queryFn: () => attemptsApi.getMistakesCount(courseId),
+    enabled: Boolean(user) && courseId != null,
+    staleTime: 0,
+  })
+  return {
+    ...q,
+    counts: q.data ?? null,
+    error: q.error ? toMessage(q.error, fallbackError) : null,
+  }
+}
+
 export function useSubmitAttempt() {
   const qc = useQueryClient()
   return useMutation({

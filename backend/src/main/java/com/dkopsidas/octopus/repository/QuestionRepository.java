@@ -6,8 +6,10 @@ import com.dkopsidas.octopus.domain.entity.ExamType;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.List;
+import java.util.UUID;
 
 
 public interface QuestionRepository extends JpaRepository<Question, Long> {
@@ -55,4 +57,52 @@ public interface QuestionRepository extends JpaRepository<Question, Long> {
             ORDER BY value DESC
             """, nativeQuery = true)
     List<LeaderboardRowDto> findQuestionsCreatedByUser();
+
+    interface MistakesCountProjection {
+        Long getExamCount();
+        Long getMidtermCount();
+    }
+
+    /** Active course questions answered wrongly (never skipped) and never answered correctly. */
+    String MISTAKES_FILTER = """
+            q.course_id = :courseId
+              AND q.is_active = true
+              AND EXISTS (
+                  SELECT 1 FROM attempt_questions aq
+                  JOIN quiz_attempts qa ON qa.id = aq.attempt_id
+                  JOIN attempt_answers aa ON aa.attempt_question_id = aq.id AND aa.is_selected = true
+                  WHERE aq.question_id = q.id
+                    AND qa.user_id = :userId
+                    AND qa.course_id = :courseId
+                    AND qa.finished_at IS NOT NULL
+                    AND aq.is_correct = false
+              )
+              AND NOT EXISTS (
+                  SELECT 1 FROM attempt_questions aq2
+                  JOIN quiz_attempts qa2 ON qa2.id = aq2.attempt_id
+                  WHERE aq2.question_id = q.id
+                    AND qa2.user_id = :userId
+                    AND qa2.course_id = :courseId
+                    AND qa2.finished_at IS NOT NULL
+                    AND aq2.is_correct = true
+              )
+            """;
+
+    @Query(value = "SELECT COUNT(*) FILTER (WHERE q.exam_type = 'EXAM') AS \"examCount\", "
+            + "COUNT(*) FILTER (WHERE q.exam_type = 'MIDTERM') AS \"midtermCount\" "
+            + "FROM questions q WHERE " + MISTAKES_FILTER, nativeQuery = true)
+    MistakesCountProjection countMistakesByCourseAndUser(
+            @Param("courseId") Long courseId,
+            @Param("userId") UUID userId
+    );
+
+    @Query(value = "SELECT * FROM questions q WHERE " + MISTAKES_FILTER
+            + " AND (CAST(:examType AS varchar) IS NULL OR q.exam_type = CAST(:examType AS varchar)) "
+            + "ORDER BY random() LIMIT :limit", nativeQuery = true)
+    List<Question> findRandomMistakes(
+            @Param("courseId") Long courseId,
+            @Param("userId") UUID userId,
+            @Param("examType") String examType,
+            @Param("limit") int limit
+    );
 }

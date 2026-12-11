@@ -1,4 +1,5 @@
 // Backend-managed quiz set cards grouped by examType. Used by CourseStart (step 2).
+import ExamTypeToggle from './ExamTypeToggle'
 import t from '../../content/courseStart.json'
 
 function SystematicStudyPanel({
@@ -21,32 +22,7 @@ function SystematicStudyPanel({
         </p>
       </div>
 
-      {hasMidterm && (
-        <div className="flex gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-950">
-          <button
-            type="button"
-            onClick={() => onExamTypeChange('EXAM')}
-            className={`flex-1 py-2 text-sm font-medium rounded-md transition-colors text-center ${
-              examType === 'EXAM'
-                ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-200 shadow-sm'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300'
-            }`}
-          >
-            Τελική Εξέταση
-          </button>
-          <button
-            type="button"
-            onClick={() => onExamTypeChange('MIDTERM')}
-            className={`flex-1 py-2 text-sm font-medium rounded-md transition-colors text-center ${
-              examType === 'MIDTERM'
-                ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-200 shadow-sm'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300'
-            }`}
-          >
-            Πρόοδος
-          </button>
-        </div>
-      )}
+      {hasMidterm && <ExamTypeToggle value={examType} onChange={onExamTypeChange} />}
 
       {quizzes.length === 0 ? (
         <div className="rounded-lg border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center">
