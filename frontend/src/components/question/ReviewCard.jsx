@@ -1,16 +1,14 @@
-// Per-question review card (correct/wrong/unanswered). Used by Results.
+// Per-question review card for a server-graded AttemptReviewQuestionDto. Used by Results and AttemptDetail.
 import QuestionImage from './QuestionImage'
 import QuestionAuthor from './QuestionAuthor'
-import { getChosenIds, isQuestionCorrect } from '../../lib/scoring'
+import ReportQuestionButton from './ReportQuestionButton'
 import t from '../../content/results.json'
 
-function ReviewCard({ index, question, chosenAnswerId }) {
-  const chosenIds = getChosenIds(chosenAnswerId)
-  const isCorrect = isQuestionCorrect(question, chosenAnswerId)
-  const wasAnswered = chosenIds.length > 0
+function ReviewCard({ index, question, attemptId = null }) {
+  const isCorrect = Boolean(question.correct)
+  const wasAnswered = (question.answers || []).some((a) => a.selected)
 
-  // Three outcomes: correct (green), wrong (solid red), unanswered (muted red —
-  // still no point, but visually distinct from an actively wrong answer).
+  // Three outcomes: correct (green), wrong (solid red), unanswered (amber).
   const headerTone = isCorrect
     ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-900'
     : !wasAnswered
@@ -41,8 +39,8 @@ function ReviewCard({ index, question, chosenAnswerId }) {
       )}
       <ul className="p-3 space-y-1.5">
         {question.answers.map((a) => {
-          const isChosen = chosenIds.includes(a.id)
-          const isCorrectAnswer = a.isCorrect
+          const isChosen = Boolean(a.selected)
+          const isCorrectAnswer = Boolean(a.isCorrect)
           const rowTone = isCorrectAnswer
             ? 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900'
             : isChosen
@@ -69,7 +67,15 @@ function ReviewCard({ index, question, chosenAnswerId }) {
         })}
       </ul>
 
-      <QuestionAuthor name={question.createdByName} username={question.createdByUsername} className="px-5 pb-3" />
+      <div className="px-5 pb-3.5 flex items-center justify-between gap-2 flex-wrap">
+        <QuestionAuthor name={question.createdByName} username={question.createdByUsername} />
+        <ReportQuestionButton
+          questionId={question.id}
+          questionTitle={question.title}
+          attemptId={attemptId}
+          className="ml-auto"
+        />
+      </div>
     </div>
   )
 }

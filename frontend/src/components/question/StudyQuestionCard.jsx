@@ -1,6 +1,7 @@
 // Single study question card: title, image, answers with the correct one(s) highlighted. Used by StudyMaterialPanel.
 import QuestionImage from './QuestionImage'
 import QuestionAuthor from './QuestionAuthor'
+import ReportQuestionButton from './ReportQuestionButton'
 import { isMultiAnswer } from '../../lib/scoring'
 import t from '../../content/courseStart.json'
 
@@ -16,10 +17,19 @@ function StudyQuestionCard({ number, question }) {
           </span>
           <div className="min-w-0">
             <h3 className="font-semibold text-slate-900 dark:text-slate-200 leading-snug break-words">{question.title}</h3>
-            {isMulti && (
-              <p className="mt-1 text-xs font-medium text-brand-700 dark:text-brand-400 inline-flex items-center gap-1.5">
-                <span aria-hidden="true">☑</span> {t.study.multiHint}
-              </p>
+            {(question.examType === 'MIDTERM' || isMulti) && (
+              <div className="mt-1 flex items-center gap-2 flex-wrap">
+                {question.examType === 'MIDTERM' && (
+                  <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200/70 dark:border-amber-900/60">
+                    Πρόοδος
+                  </span>
+                )}
+                {isMulti && (
+                  <p className="text-xs font-medium text-brand-700 dark:text-brand-400 inline-flex items-center gap-1.5">
+                    <span aria-hidden="true">☑</span> {t.study.multiHint}
+                  </p>
+                )}
+              </div>
             )}
           </div>
         </div>
@@ -49,7 +59,10 @@ function StudyQuestionCard({ number, question }) {
           })}
         </ul>
 
-        <QuestionAuthor name={question.createdByName} username={question.createdByUsername} className="mt-3" />
+        <div className="mt-3 flex items-center justify-between gap-2 flex-wrap">
+          <QuestionAuthor name={question.createdByName} username={question.createdByUsername} />
+          <ReportQuestionButton questionId={question.id} questionTitle={question.title} className="ml-auto" />
+        </div>
       </div>
     </li>
   )

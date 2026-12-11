@@ -1,0 +1,12 @@
+// Barrel export for all API modules and shared HTTP helpers.
+export { setAccessToken, getAccessToken, resolveImageUrl, extractErrorMessage } from './client'
+export { authApi } from './auth'
+export { coursesApi } from './courses'
+export { questionsApi } from './questions'
+export { quizzesApi } from './quizzes'
+export { attemptsApi } from './attempts'
+export { courseProgressApi } from './courseProgress'
+export { communityApi } from './community'
+export { leaderboardApi } from './leaderboard'
+export { reportsApi } from './reports'
+export { auditApi, crashApi, inviteCodesApi, usersApi } from './admin'

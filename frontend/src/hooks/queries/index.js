@@ -1,0 +1,11 @@
+// Barrel export for all TanStack Query hooks, organized 1-to-1 with lib/api/.
+export * from './auth'
+export * from './courses'
+export * from './questions'
+export * from './quizzes'
+export * from './attempts'
+export * from './courseProgress'
+export * from './community'
+export * from './leaderboard'
+export * from './reports'
+export * from './admin'

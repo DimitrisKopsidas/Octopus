@@ -1,14 +1,7 @@
 package com.dkopsidas.octopus.service;
 
-import com.dkopsidas.octopus.domain.dto.CreateBundleRequestDto;
-import com.dkopsidas.octopus.domain.dto.BundleResponseDto;
-
-
+/**
+ * Not used anymore: v1 bundles were replaced by quiz attempts, see service/v2/QuizAttemptService.
+ */
 public interface BundleService {
-
-    BundleResponseDto createBundle(CreateBundleRequestDto dto);
-
-    Long countBundle();
-
-    Long countByCourse(Long courseId);
 }

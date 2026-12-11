@@ -1,8 +1,8 @@
 package com.dkopsidas.octopus.service.impl;
 
 import com.dkopsidas.octopus.domain.dto.LeaderboardRowDto;
-import com.dkopsidas.octopus.repository.BundleRepository;
 import com.dkopsidas.octopus.repository.QuestionRepository;
+import com.dkopsidas.octopus.repository.QuizAttemptRepository;
 import com.dkopsidas.octopus.service.LeaderboardService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -13,36 +13,36 @@ import java.util.List;
 @RequiredArgsConstructor
 public class LeaderboardServiceImpl implements LeaderboardService {
 
-    private final BundleRepository bundleRepository;
+    private final QuizAttemptRepository quizAttemptRepository;
     private final QuestionRepository questionRepository;
 
     @Override
     @Transactional(readOnly = true)
     public List<LeaderboardRowDto> getMostPopularCourses() {
-        return bundleRepository.findMostPopularCourses();
+        return quizAttemptRepository.findMostPopularCourses();
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<LeaderboardRowDto> getUsersByAverageScore() {
-        return bundleRepository.findUsersByAverageScore();
+        return quizAttemptRepository.findUsersByAverageScore();
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<LeaderboardRowDto> getLeaderboardByCourse(Long courseId) {
-        return bundleRepository.findLeaderboardByCourse(courseId);
+        return quizAttemptRepository.findLeaderboardByCourse(courseId);
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<LeaderboardRowDto> getCoursesByAverageScore() {
-        return bundleRepository.findCoursesByAverageScore();
+        return quizAttemptRepository.findCoursesByAverageScore();
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<LeaderboardRowDto> getHelperByTotalQuestions(){
-        return bundleRepository.findQuestionsCreatedByUser();
+        return questionRepository.findQuestionsCreatedByUser();
     }
 }

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Users, ChevronDown, ChevronUp, ChevronsUpDown, Search, RotateCw, Loader2 } from 'lucide-react'
-import { useUsersList, useUpdateUserRole, useToggleUserStatus } from '../../hooks/queries'
+import { useMe, useUsersList, useUpdateUserRole, useToggleUserStatus } from '../../hooks/queries'
 import { toast } from '../../store/toastStore'
 import { formatEnrollmentYear } from '../../lib/years'
 import { formatDate, formatDateTime } from '../../lib/dates'
@@ -44,6 +44,8 @@ export default function UserManagementViewer() {
     setPage(0)
   }
 
+  const { user: me } = useMe()
+  const isSuperAdmin = Boolean(me?.superAdmin)
   const { users, totalPages, totalElements, isPending, isFetching, error, refetch } = useUsersList(params)
   const updateRoleMutation = useUpdateUserRole()
   const toggleStatusMutation = useToggleUserStatus()
@@ -203,7 +205,12 @@ export default function UserManagementViewer() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 text-sm">
-                {users.map((u) => (
+                {users.map((u) => {
+                  const canManage = !u.superAdmin && (u.role !== 'ADMIN' || isSuperAdmin)
+                  const lockReason = u.superAdmin
+                    ? 'Δεν επιτρέπεται τροποποίηση Super Admin'
+                    : 'Μόνο Super Admin μπορεί να διαχειριστεί Admins'
+                  return (
                   <tr key={u.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/40 transition-colors">
                     <td className="px-5 py-4">
                       <div className="flex items-center gap-3">
@@ -211,7 +218,14 @@ export default function UserManagementViewer() {
                           {u.username.slice(0, 1).toUpperCase()}
                         </div>
                         <div>
-                          <p className="font-semibold text-slate-900 dark:text-slate-100">{u.displayName || u.username}</p>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <p className="font-semibold text-slate-900 dark:text-slate-100">{u.displayName || u.username}</p>
+                            {u.superAdmin && (
+                              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-purple-100 text-purple-800 dark:bg-purple-950/60 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
+                                Super Admin
+                              </span>
+                            )}
+                          </div>
                           <p className="text-xs text-slate-500 dark:text-slate-400">@{u.username}</p>
                         </div>
                       </div>
@@ -220,12 +234,12 @@ export default function UserManagementViewer() {
                       {u.discordName || '-'}
                     </td>
                     <td className="px-5 py-4">
-                      <div className="relative inline-block">
+                      <div className="relative inline-block" title={!canManage ? lockReason : undefined}>
                         <select
                           value={u.role}
                           onChange={(e) => handleRoleChange(u.id, e.target.value)}
-                          disabled={updateRoleMutation.isPending}
-                          className={`appearance-none pl-2.5 pr-7 py-1 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
+                          disabled={updateRoleMutation.isPending || !canManage}
+                          className={`appearance-none pl-2.5 pr-7 py-1 rounded-lg text-xs font-bold border transition-all disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer ${
                             u.role === 'ADMIN'
                               ? 'bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-900'
                               : u.role === 'HELPER'
@@ -235,7 +249,9 @@ export default function UserManagementViewer() {
                         >
                           <option value="STUDENT" className={OPTION_CLASS}>🎓 STUDENT</option>
                           <option value="HELPER" className={OPTION_CLASS}>🛠 HELPER</option>
-                          <option value="ADMIN" className={OPTION_CLASS}>👑 ADMIN</option>
+                          {(isSuperAdmin || u.role === 'ADMIN') && (
+                            <option value="ADMIN" className={OPTION_CLASS}>👑 ADMIN</option>
+                          )}
                         </select>
                         <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2.5 text-slate-500 dark:text-slate-400">
                           <ChevronDown className="w-3 h-3" />
@@ -265,8 +281,9 @@ export default function UserManagementViewer() {
                       <button
                         type="button"
                         onClick={() => handleStatusToggle(u.id, u.active)}
-                        disabled={toggleStatusMutation.isPending}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all disabled:opacity-40 cursor-pointer ${
+                        disabled={toggleStatusMutation.isPending || !canManage}
+                        title={!canManage ? lockReason : undefined}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer ${
                           u.active
                             ? 'bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-900'
                             : 'bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900'
@@ -276,7 +293,8 @@ export default function UserManagementViewer() {
                       </button>
                     </td>
                   </tr>
-                ))}
+                  )
+                })}
               </tbody>
             </table>
           </div>

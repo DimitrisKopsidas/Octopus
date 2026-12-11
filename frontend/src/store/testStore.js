@@ -3,19 +3,46 @@ import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
 
 const initialState = {
+  attemptId: null,       // UUID from backend
+  quizId: null,          // UUID of fixed quiz, null for custom attempt
   courseId: null,
   courseName: '',
+  examType: 'EXAM',      // 'EXAM' | 'MIDTERM' | null (mixed mistakes quiz)
+  setNum: null,          // 1-indexed set number, null for custom / mistakes attempt
+  isMistakes: false,     // true for mistakes-review attempts
+  nextQuizId: null,      // UUID of next quiz in same examType, null if none
   count: 0,
-  durationSeconds: null, // null = no timer
-  order: 'sequential',
+  durationSeconds: null, // null = no timer (kept for redo with same timer)
+  expiresAt: null,       // ISO timestamp from backend, null = no timer
   questions: [],
   currentIndex: 0,
-  answers: {},           // { [questionId]: answerId | answerId[] } — array for multi-correct questions
+  answers: {},           // { [questionId]: answerId | answerId[] } — array for multi-select questions
   flaggedIds: new Set(), // questionIds flagged for review
   startedAt: null,
   endedAt: null,
-  setIndex: null,        // null for custom test, number (0, 1, 2...) for fixed sets
-  totalSets: null,       // total number of sets (systematic only)
+  submittedResult: null, // AttemptDetailDto from POST /api/v2/attempts/{id}/submit
+}
+
+// Απαντήσεις που αναφέρονται σε άλλες («Όλα τα παραπάνω», «Κανένα από τα παραπάνω»)
+// χάνουν το νόημά τους αν αλλάξει η σειρά, οπότε τέτοιες ερωτήσεις μένουν όπως είναι.
+const POSITIONAL_ANSWER = /παραπάνω|παραπανω|προηγούμεν|προηγουμεν|above|previous/i
+
+function shuffled(list) {
+  const out = [...list]
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[out[i], out[j]] = [out[j], out[i]]
+  }
+  return out
+}
+
+// Ανακατεύει τις απαντήσεις μία φορά στην αρχή του quiz. Αποθηκεύονται έτσι στο store,
+// άρα η σειρά μένει ίδια σε refresh και στην ανασκόπηση των αποτελεσμάτων.
+function shuffleAnswers(questions) {
+  return questions.map((q) => {
+    if (!Array.isArray(q.answers) || q.answers.some((a) => POSITIONAL_ANSWER.test(a.title ?? ''))) return q
+    return { ...q, answers: shuffled(q.answers) }
+  })
 }
 
 export const useTestStore = create(
@@ -23,21 +50,39 @@ export const useTestStore = create(
     (set) => ({
       ...initialState,
 
-      startSession: ({ courseId, courseName, count, durationSeconds, order, questions, setIndex = null, totalSets = null }) =>
+      startSession: ({
+        attemptId,
+        quizId = null,
+        courseId,
+        courseName,
+        examType = 'EXAM',
+        setNum = null,
+        isMistakes = false,
+        nextQuizId = null,
+        count,
+        durationSeconds = null,
+        expiresAt = null,
+        questions,
+      }) =>
         set({
+          attemptId,
+          quizId,
           courseId,
           courseName,
-          count,
+          examType,
+          setNum,
+          isMistakes,
+          nextQuizId,
+          count: count ?? questions.length,
           durationSeconds,
-          order,
-          questions,
+          expiresAt,
+          questions: shuffleAnswers(questions),
           currentIndex: 0,
           answers: {},
           flaggedIds: new Set(),
           startedAt: Date.now(),
           endedAt: null,
-          setIndex,
-          totalSets,
+          submittedResult: null,
         }),
 
       // Single-correct questions: store one id, replacing any previous choice.
@@ -92,7 +137,8 @@ export const useTestStore = create(
           currentIndex: Math.max(0, Math.min(index, state.questions.length - 1)),
         })),
 
-      finish: () => set({ endedAt: Date.now() }),
+      setSubmittedResult: (submittedResult) =>
+        set({ submittedResult, endedAt: Date.now() }),
 
       reset: () => set({ ...initialState, flaggedIds: new Set() }),
     }),
@@ -101,19 +147,24 @@ export const useTestStore = create(
       storage: createJSONStorage(() => sessionStorage),
       // Only persist data fields (Set serialized as Array)
       partialize: (state) => ({
+        attemptId: state.attemptId,
+        quizId: state.quizId,
         courseId: state.courseId,
         courseName: state.courseName,
+        examType: state.examType,
+        setNum: state.setNum,
+        isMistakes: state.isMistakes,
+        nextQuizId: state.nextQuizId,
         count: state.count,
         durationSeconds: state.durationSeconds,
-        order: state.order,
+        expiresAt: state.expiresAt,
         questions: state.questions,
         currentIndex: state.currentIndex,
         answers: state.answers,
         flaggedIds: [...state.flaggedIds],
         startedAt: state.startedAt,
         endedAt: state.endedAt,
-        setIndex: state.setIndex,
-        totalSets: state.totalSets,
+        submittedResult: state.submittedResult,
       }),
       // Rehydrate Set from Array
       merge: (persisted, current) => ({

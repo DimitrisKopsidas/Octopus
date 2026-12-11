@@ -2,15 +2,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useTestStore } from '../store/testStore'
+import { attemptsApi, extractErrorMessage } from '../lib/api'
+import { useMe, useSubmitAttempt } from '../hooks/queries'
+import { fetchCurrentProfile, checkAchievementsAfter } from '../lib/achievementCelebration'
 import { logClientEvent, logClientEventOnUnload } from '../lib/clientLog'
 import { useCountdown } from '../hooks/useCountdown'
 import { useFlash } from '../hooks/useFlash'
 import { useTestKeyboard } from '../hooks/useTestKeyboard'
-import { isMultiAnswer, getChosenIds } from '../lib/scoring'
+import { isMultiAnswer, getChosenIds, toSubmitAnswersPayload } from '../lib/scoring'
+import { examTypeMeta } from '../lib/attemptLabels'
+import { toast } from '../store/toastStore'
 import ConfirmModal from '../components/ui/ConfirmModal'
 import Countdown from '../components/ui/Countdown'
 import QuestionNavigator from '../components/question/QuestionNavigator'
 import FlagButton from '../components/question/FlagButton'
+import ReportQuestionButton from '../components/question/ReportQuestionButton'
 import AnswerOption from '../components/question/AnswerOption'
 import QuestionImage from '../components/question/QuestionImage'
 import t from '../content/test.json'
@@ -18,17 +24,23 @@ import t from '../content/test.json'
 function Test() {
   const { courseId } = useParams()
   const navigate = useNavigate()
+  const { user } = useMe()
+  const submitAttempt = useSubmitAttempt()
 
+  const attemptId = useTestStore((s) => s.attemptId)
   const questions = useTestStore((s) => s.questions)
   const sessionCourseId = useTestStore((s) => s.courseId)
   const currentIndex = useTestStore((s) => s.currentIndex)
   const answers = useTestStore((s) => s.answers)
   const flaggedIds = useTestStore((s) => s.flaggedIds)
   const durationSeconds = useTestStore((s) => s.durationSeconds)
+  const expiresAt = useTestStore((s) => s.expiresAt)
   const startedAt = useTestStore((s) => s.startedAt)
   const endedAt = useTestStore((s) => s.endedAt)
   const courseName = useTestStore((s) => s.courseName)
-  const setIndex = useTestStore((s) => s.setIndex)
+  const examType = useTestStore((s) => s.examType)
+  const setNum = useTestStore((s) => s.setNum)
+  const isMistakes = useTestStore((s) => s.isMistakes)
   const selectAnswer = useTestStore((s) => s.selectAnswer)
   const toggleAnswer = useTestStore((s) => s.toggleAnswer)
   const clearAnswer = useTestStore((s) => s.clearAnswer)
@@ -36,13 +48,16 @@ function Test() {
   const goNext = useTestStore((s) => s.goNext)
   const goPrev = useTestStore((s) => s.goPrev)
   const goTo = useTestStore((s) => s.goTo)
-  const finish = useTestStore((s) => s.finish)
+  const setSubmittedResult = useTestStore((s) => s.setSubmittedResult)
   const reset = useTestStore((s) => s.reset)
 
   const [cancelOpen, setCancelOpen] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const submittingRef = useRef(false)
   const [flash, setFlash] = useFlash(1500) // 'saved' | 'cleared' | null
 
   const hasSession =
+    attemptId != null &&
     sessionCourseId != null &&
     String(sessionCourseId) === String(courseId) &&
     questions.length > 0
@@ -59,11 +74,42 @@ function Test() {
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }, [currentIndex])
 
-  const onTimerZero = useCallback(() => {
-    finish()
-    navigate(`/test/${courseId}/results`)
-  }, [finish, navigate, courseId])
-  const remaining = useCountdown(hasSession ? durationSeconds : null, startedAt, onTimerZero)
+  const submitNow = useCallback(async () => {
+    if (!attemptId || submittingRef.current) return
+    submittingRef.current = true
+    setSubmitting(true)
+    const prevProfile = user?.username ? await fetchCurrentProfile(user.username) : null
+    try {
+      const payload = toSubmitAnswersPayload(useTestStore.getState().answers)
+      const detail = await submitAttempt.mutateAsync({ attemptId, answers: payload })
+      setSubmittedResult(detail)
+      if (user?.username) {
+        checkAchievementsAfter(user.username, prevProfile)
+      }
+      navigate(`/test/${courseId}/results`, { replace: true })
+    } catch (err) {
+      if (err?.response?.status === 409 && user) {
+        try {
+          const detail = await attemptsApi.getMine(attemptId)
+          setSubmittedResult(detail)
+          navigate(`/test/${courseId}/results`, { replace: true })
+          return
+        } catch {
+          // fall through to error toast
+        }
+      }
+      submittingRef.current = false
+      setSubmitting(false)
+      toast.error(extractErrorMessage(err, 'Σφάλμα υποβολής. Δοκίμασε ξανά.'))
+    }
+  }, [attemptId, user, submitAttempt, setSubmittedResult, navigate, courseId])
+
+  const remaining = useCountdown(
+    hasSession ? durationSeconds : null,
+    startedAt,
+    submitNow,
+    hasSession ? expiresAt : null
+  )
 
   const total = questions.length
   const currentQuestion = questions[currentIndex]
@@ -106,8 +152,7 @@ function Test() {
   }
 
   function handleFinish() {
-    finish()
-    navigate(`/test/${courseId}/results`)
+    submitNow()
   }
   function handleCancel() {
     // Το backend βλέπει μόνο τα quiz που ΤΕΛΕΙΩΝΟΥΝ (BUNDLE_CREATED). Πόσοι τα
@@ -173,15 +218,33 @@ function Test() {
   const timerMin = remaining != null ? Math.floor(Math.max(0, remaining) / 60) : 0
   const timerSec = remaining != null ? Math.max(0, remaining) % 60 : 0
 
+  const examMeta = examType === 'MIDTERM' || (isMistakes && examType == null) ? examTypeMeta(examType) : null
+
+  const sessionBadges = (
+    <>
+      {examMeta && (
+        <span className={`normal-case tracking-normal px-1.5 py-0.5 rounded ${examMeta.tone}`}>
+          {examMeta.label}
+        </span>
+      )}
+      {setNum != null && (
+        <span className="normal-case tracking-normal text-brand-700 dark:text-brand-400 bg-brand-50 dark:bg-brand-950/40 px-1.5 py-0.5 rounded">
+          {t.setLabel.replace('{n}', setNum)}
+        </span>
+      )}
+      {isMistakes && (
+        <span className="normal-case tracking-normal text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 px-1.5 py-0.5 rounded">
+          {t.mistakesLabel}
+        </span>
+      )}
+    </>
+  )
+
   const questionMeta = (
     <>
       <p className="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold flex items-center gap-2 flex-wrap">
         <span>{courseName}</span>
-        {setIndex != null && (
-          <span className="normal-case tracking-normal text-brand-700 dark:text-brand-400 bg-brand-50 dark:bg-brand-950/40 px-1.5 py-0.5 rounded">
-            {t.setLabel.replace('{n}', setIndex + 1)}
-          </span>
-        )}
+        {sessionBadges}
       </p>
       <p className="text-sm text-slate-700 dark:text-slate-300 mt-1">
         {t.questionLabelTemplate.split('{current}')[0]}
@@ -256,7 +319,14 @@ function Test() {
             </div>
 
             <div className="mt-5 flex items-center justify-between gap-3">
-              <FlagButton flagged={isCurrentFlagged} onToggle={() => toggleFlag(currentQuestion.id)} />
+              <div className="flex items-center gap-2 flex-wrap">
+                <FlagButton flagged={isCurrentFlagged} onToggle={() => toggleFlag(currentQuestion.id)} />
+                <ReportQuestionButton
+                  questionId={currentQuestion.id}
+                  questionTitle={currentQuestion.title}
+                  attemptId={attemptId}
+                />
+              </div>
 
               <div className="flex items-center gap-3 min-w-0 text-xs">
                 {flash === 'saved' && (
@@ -296,9 +366,10 @@ function Test() {
               <button
                 type="button"
                 onClick={handleFinish}
-                className="px-5 py-2 rounded-md bg-brand-600 hover:bg-brand-700 text-white font-medium shadow-sm transition-colors"
+                disabled={submitting}
+                className="px-5 py-2 rounded-md bg-brand-600 hover:bg-brand-700 disabled:opacity-60 disabled:cursor-not-allowed text-white font-medium shadow-sm transition-colors"
               >
-                {t.finishButton}
+                {submitting ? 'Υποβολή…' : t.finishButton}
               </button>
             ) : (
               <button
@@ -344,11 +415,7 @@ function Test() {
           <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-5">
             <p className="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold flex items-center gap-2 flex-wrap">
               <span className="truncate">{courseName}</span>
-              {setIndex != null && (
-                <span className="normal-case tracking-normal text-brand-700 dark:text-brand-400 bg-brand-50 dark:bg-brand-950/40 px-1.5 py-0.5 rounded">
-                  {t.setLabel.replace('{n}', setIndex + 1)}
-                </span>
-              )}
+              {sessionBadges}
             </p>
 
             <div className="mt-3 flex items-baseline gap-1.5">

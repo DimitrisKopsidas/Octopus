@@ -1,8 +1,8 @@
 // Course landing page: 3-step journey (study/systematic/sandbox). Logic in useCourseStart. Route: /courses/:courseId/start
 import { useParams } from 'react-router-dom'
-import { Heart, CheckCircle2 } from 'lucide-react'
+import { GraduationCap, CheckCircle2 } from 'lucide-react'
 import { useCourseStart } from '../hooks/useCourseStart'
-import { useMe, useCourseProgress, useToggleFavoriteCourse, useTogglePassedCourse } from '../hooks/queries'
+import { useMe, useCourseProgress, useToggleFavoriteCourse, useTogglePassedCourse, useCourseAttemptsCount } from '../hooks/queries'
 import { toast } from '../store/toastStore'
 import BackButton from '../components/ui/BackButton'
 import CourseStartSkeleton from '../components/course/CourseStartSkeleton'
@@ -14,12 +14,14 @@ import JourneyHero from '../components/course/JourneyHero'
 import SystematicStudyPanel from '../components/course/SystematicStudyPanel'
 import SandboxPanel from '../components/course/SandboxPanel'
 import StudyMaterialPanel from '../components/course/StudyMaterialPanel'
+import MistakesQuizPanel from '../components/course/MistakesQuizPanel'
 import t from '../content/courseStart.json'
 
 function CourseStart() {
   const { courseId } = useParams()
   const { user } = useMe()
   const { progress } = useCourseProgress(courseId)
+  const attemptsCount = useCourseAttemptsCount(courseId)
   const toggleFavorite = useToggleFavoriteCourse()
   const togglePassed = useTogglePassedCourse()
 
@@ -30,7 +32,7 @@ function CourseStart() {
 
   const handleFavoriteClick = () => {
     if (!user) {
-      toast.info('Συνδέσου για να προσθέσεις μαθήματα στα αγαπημένα.')
+      toast.info('Συνδέσου για να παρακολουθείς μαθήματα.')
       return
     }
     toggleFavorite.mutate(courseId)
@@ -47,9 +49,11 @@ function CourseStart() {
   const {
     course, settings, loading, error, onRetry,
     activeTab, setActiveTab,
-    max, SET_SIZE, totalSets, sets, coveragePercentage, completedSets,
+    examType, setExamType, hasMidterm,
+    totalCourseQuestions, SET_SIZE, quizzes, sandboxMax,
     count, setCount, durationSeconds, setDurationSeconds, timerOptions,
-    canStart, starting, handleStart, handleStartSet,
+    canStart, starting, handleStart, handleStartQuiz,
+    mistakes, mistakesScope, setMistakesScope, mistakesDurationSeconds, setMistakesDurationSeconds, handleStartMistakes,
   } = useCourseStart(courseId)
 
   return (
@@ -73,13 +77,13 @@ function CourseStart() {
         {course && (
           <div className="flex items-center gap-1 self-start sm:self-auto shrink-0">
             <CourseToggleButton
-              icon={Heart}
-              tone="red"
+              icon={GraduationCap}
+              tone="amber"
               size="lg"
               active={isFavorite}
               pending={isFavoriteLoading}
               onClick={handleFavoriteClick}
-              label={isFavorite ? 'Αφαίρεση από τα αγαπημένα' : 'Προσθήκη στα αγαπημένα'}
+              label={isFavorite ? 'Αφαίρεση από τα παρακολουθούμενα' : 'Παρακολούθηση μαθήματος'}
             />
 
             {user && (
@@ -103,14 +107,14 @@ function CourseStart() {
         <ErrorState message={error} onRetry={onRetry} />
       )}
 
-      {!loading && !error && max === 0 && (
+      {!loading && !error && totalCourseQuestions === 0 && (
         <div className="rounded-lg bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center">
           <p className="text-slate-600 dark:text-slate-400 mb-1">{t.emptyCourse.title}</p>
           <p className="text-sm text-slate-500 dark:text-slate-500">{t.emptyCourse.hint}</p>
         </div>
       )}
 
-      {!loading && !error && max > 0 && (
+      {!loading && !error && totalCourseQuestions > 0 && (
         <>
           <JourneyHero activeTab={activeTab} onSelect={setActiveTab} />
 
@@ -120,30 +124,49 @@ function CourseStart() {
 
               {activeTab === 'systematic' && (
                 <SystematicStudyPanel
-                  total={max}
-                  setSize={SET_SIZE}
-                  totalSets={totalSets}
-                  sets={sets}
-                  completedSets={completedSets}
+                  quizzes={quizzes}
+                  examType={examType}
+                  onExamTypeChange={setExamType}
+                  hasMidterm={hasMidterm}
                   defaultTimerMinutes={settings?.defaultTimerMinutes}
-                  coveragePercentage={coveragePercentage}
                   starting={starting}
-                  onStartSet={handleStartSet}
+                  onStartQuiz={handleStartQuiz}
                 />
               )}
 
               {activeTab === 'sandbox' && (
                 <SandboxPanel
-                  max={max}
+                  max={sandboxMax}
+                  examType={examType}
+                  onExamTypeChange={setExamType}
+                  hasMidterm={hasMidterm}
                   count={count}
                   setCount={setCount}
                   durationSeconds={durationSeconds}
                   setDurationSeconds={setDurationSeconds}
                   timerOptions={timerOptions}
-                  coveragePercentage={coveragePercentage}
                   starting={starting}
                   canStart={canStart}
                   onStart={handleStart}
+                />
+              )}
+
+              {activeTab === 'mistakes' && (
+                <MistakesQuizPanel
+                  isLoggedIn={mistakes.isLoggedIn}
+                  loading={mistakes.loading}
+                  error={mistakes.error}
+                  counts={mistakes.counts}
+                  hasMidterm={hasMidterm}
+                  scope={mistakesScope}
+                  onScopeChange={setMistakesScope}
+                  durationSeconds={mistakesDurationSeconds}
+                  setDurationSeconds={setMistakesDurationSeconds}
+                  timerOptions={timerOptions}
+                  starting={starting}
+                  onStart={handleStartMistakes}
+                  onRetry={mistakes.onRetry}
+                  onGoToQuizzes={() => setActiveTab('systematic')}
                 />
               )}
             </div>
@@ -151,8 +174,8 @@ function CourseStart() {
             <aside className="space-y-4">
               <CourseInfoCard
                 course={course}
-                questionCount={max}
-                coverage={coveragePercentage}
+                questionCount={totalCourseQuestions}
+                attemptsCount={attemptsCount}
                 isFavorite={isFavorite}
                 isPassed={isPassed}
               />

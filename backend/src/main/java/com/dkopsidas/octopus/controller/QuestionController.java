@@ -1,6 +1,7 @@
 package com.dkopsidas.octopus.controller;
 
 import com.dkopsidas.octopus.domain.dto.CreateQuestionRequestDto;
+import com.dkopsidas.octopus.domain.entity.ExamType;
 import com.dkopsidas.octopus.domain.dto.ImportQuestionsRequestDto;
 import com.dkopsidas.octopus.domain.dto.ImportQuestionsResponseDto;
 import com.dkopsidas.octopus.domain.dto.QuestionResponseDto;
@@ -28,9 +29,11 @@ public class QuestionController {
 
     @GetMapping(path = "/{courseId}/info")//GET INFORMATION NEEDED FOR SANDBOX SETTINGS
     public ResponseEntity<SettingsInfoResponseDto> listSettingsInfo(
-            @PathVariable Long courseId
+            @PathVariable Long courseId,
+            // null = all exam types
+            @RequestParam(required = false) ExamType examType
     ) {
-        SettingsInfoResponseDto settingsInfoResponseDto = questionService.listSettingsInfo(courseId);
+        SettingsInfoResponseDto settingsInfoResponseDto = questionService.listSettingsInfo(courseId, examType);
         return ResponseEntity.ok(settingsInfoResponseDto);
     }
 

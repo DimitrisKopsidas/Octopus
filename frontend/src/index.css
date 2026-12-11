@@ -151,18 +151,36 @@ html.dark *::-webkit-scrollbar-thumb:hover,
 
 /* Achievement Celebration & LoL Rank-up animations */
 @keyframes rankSlam {
-  0%   { transform: scale(2.5); opacity: 0; filter: brightness(2.2) blur(3px); }
+  0%   { transform: scale(3.2); opacity: 0; filter: brightness(2.4) blur(4px); }
   55%  { transform: scale(0.92); opacity: 1; filter: brightness(1.3); }
   75%  { transform: scale(1.06); filter: brightness(1.1); }
   100% { transform: scale(1); opacity: 1; filter: brightness(1); }
 }
-.animate-rank-slam { animation: rankSlam 0.65s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.animate-rank-slam { animation: rankSlam 0.9s cubic-bezier(0.16, 1, 0.3, 1) both; }
 
 @keyframes shockwave {
   0%   { transform: scale(0.4); opacity: 0.9; }
   100% { transform: scale(2.6); opacity: 0; }
 }
 .animate-shockwave { animation: shockwave 0.8s ease-out forwards; }
+
+/* Μεγάλο κύμα τη στιγμή του rank-up */
+@keyframes shockwaveBig {
+  0%   { transform: scale(0.5); opacity: 1; }
+  100% { transform: scale(4); opacity: 0; }
+}
+.animate-shockwave-big { animation: shockwaveBig 1.1s ease-out both; }
+
+/* «Φόρτιση» πριν το rank-up: τρέμει και φουσκώνει σιγά σιγά */
+@keyframes charge {
+  0%   { transform: scale(1) rotate(0deg); filter: drop-shadow(0 0 0 rgba(245, 158, 11, 0)); }
+  20%  { transform: scale(1.03) rotate(-2deg); }
+  40%  { transform: scale(1.05) rotate(2deg); }
+  60%  { transform: scale(1.08) rotate(-3deg); }
+  80%  { transform: scale(1.1) rotate(3deg); }
+  100% { transform: scale(1.12) rotate(0deg); filter: drop-shadow(0 0 22px rgba(245, 158, 11, 0.9)); }
+}
+.animate-charge { animation: charge 1.1s ease-in both; }
 
 @keyframes raySpin {
   0%   { transform: rotate(0deg); }
@@ -175,6 +193,62 @@ html.dark *::-webkit-scrollbar-thumb:hover,
   50%      { filter: drop-shadow(0 0 26px rgba(245, 158, 11, 0.8)); }
 }
 .animate-gold-glow { animation: goldGlow 2.4s ease-in-out infinite; }
+
+/* Leaderboard entrance choreography (podium pedestals, rows, score bars) */
+@keyframes podiumRise {
+  from { opacity: 0.15; transform: translateY(14px) scale(0.97); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+.animate-podium-rise {
+  animation: podiumRise 0.36s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes pedestalGrow {
+  from { opacity: 0.35; transform: scaleY(0.25); }
+  to   { opacity: 1; transform: scaleY(1); }
+}
+.animate-pedestal-grow {
+  transform-origin: bottom;
+  animation: pedestalGrow 0.38s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes rowEnter {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.animate-row-enter {
+  animation: rowEnter 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes barGrow {
+  from { transform: scaleX(0); }
+  to   { transform: scaleX(1); }
+}
+.animate-bar-grow {
+  transform-origin: left;
+  animation: barGrow 0.42s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Seamless horizontal marquee loop (content duplicated twice -> -50% wraps invisibly). */
+@keyframes marqueeLoop {
+  from { transform: translateX(0); }
+  to   { transform: translateX(-50%); }
+}
+.animate-marquee {
+  animation: marqueeLoop 36s linear infinite;
+  will-change: transform;
+}
+
+/* Step-proportional progress fill for the Home Hero quiz carousel (0->1/3->2/3->3/3, then reset). */
+@keyframes slideProgress {
+  from { transform: scaleX(var(--progress-from, 0)); }
+  to   { transform: scaleX(var(--progress-to, 1)); }
+}
+.animate-slide-progress {
+  transform-origin: left;
+  transform: scaleX(var(--progress-to, 1));
+  animation: slideProgress 5s linear forwards;
+}
 
 /* Respect users who prefer less motion */
 @media (prefers-reduced-motion: reduce) {
@@ -189,8 +263,16 @@ html.dark *::-webkit-scrollbar-thumb:hover,
   .animate-reveal,
   .animate-rank-slam,
   .animate-shockwave,
+  .animate-shockwave-big,
+  .animate-charge,
   .animate-ray-spin,
-  .animate-gold-glow {
+  .animate-gold-glow,
+  .animate-podium-rise,
+  .animate-pedestal-grow,
+  .animate-row-enter,
+  .animate-bar-grow,
+  .animate-marquee,
+  .animate-slide-progress {
     animation: none !important;
   }
 }

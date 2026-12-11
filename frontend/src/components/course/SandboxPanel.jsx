@@ -1,40 +1,22 @@
 // Custom test settings (count slider + timer). Used by CourseStart (step 3).
-import { useState } from 'react'
-import TimerOption from './TimerOption'
+import ExamTypeToggle from './ExamTypeToggle'
+import TimerPicker from './TimerPicker'
 import t from '../../content/courseStart.json'
 
 function SandboxPanel({
   max,
+  examType,
+  onExamTypeChange,
+  hasMidterm,
   count,
   setCount,
   durationSeconds,
   setDurationSeconds,
   timerOptions,
-  coveragePercentage,
   starting,
   canStart,
   onStart,
 }) {
-  const [customMinutes, setCustomMinutes] = useState('')
-
-  function handlePresetClick(value) {
-    setCustomMinutes('')
-    setDurationSeconds(value)
-  }
-
-  function handleCustomChange(e) {
-    const val = e.target.value
-    setCustomMinutes(val)
-    const parsed = parseInt(val, 10)
-    if (!isNaN(parsed) && parsed > 0) {
-      setDurationSeconds(parsed * 60)
-    } else if (val === '') {
-      setDurationSeconds(null)
-    }
-  }
-
-  const isCustomActive = customMinutes !== '' && timerOptions.every((opt) => opt.value !== durationSeconds)
-
   return (
     <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
       <header className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/30">
@@ -43,13 +25,14 @@ function SandboxPanel({
       </header>
 
       <div className="px-6 py-5 space-y-6">
-{/*         {coveragePercentage < 100 && ( */}
-{/*           <div className="rounded-lg bg-amber-50 dark:bg-amber-950/20 border border-amber-200/60 dark:border-amber-900/60 p-4"> */}
-{/*             <p className="text-xs text-amber-800 dark:text-amber-300 leading-relaxed"> */}
-{/*               {t.sandbox.warningTemplate} */}
-{/*             </p> */}
-{/*           </div> */}
-{/*         )} */}
+        {hasMidterm && (
+          <section>
+            <label className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-2 block">
+              Κατηγορία εξέτασης
+            </label>
+            <ExamTypeToggle value={examType} onChange={onExamTypeChange} />
+          </section>
+        )}
 
         <section>
           <div className="flex items-baseline justify-between mb-3">
@@ -82,34 +65,11 @@ function SandboxPanel({
           </div>
         </section>
 
-        <section>
-          <label className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-3 block">
-            {t.sandbox.timerLabel}
-          </label>
-          <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
-            {timerOptions.map((opt) => (
-              <TimerOption
-                key={String(opt.value)}
-                label={opt.label}
-                active={!isCustomActive && durationSeconds === opt.value}
-                onClick={() => handlePresetClick(opt.value)}
-                className="sm:flex-1 sm:min-w-[92px]"
-              />
-            ))}
-            <input
-              type="number"
-              min={1}
-              placeholder="Άλλο (λεπτά)"
-              value={customMinutes}
-              onChange={handleCustomChange}
-              className={`px-3 py-2 rounded-md text-sm font-medium transition-colors text-center sm:flex-1 sm:min-w-[92px] [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${
-                isCustomActive
-                  ? 'bg-brand-600 text-white shadow-sm placeholder-white/70'
-                  : 'bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-brand-400 dark:hover:border-brand-600 placeholder-slate-400 dark:placeholder-slate-500'
-              }`}
-            />
-          </div>
-        </section>
+        <TimerPicker
+          durationSeconds={durationSeconds}
+          setDurationSeconds={setDurationSeconds}
+          timerOptions={timerOptions}
+        />
       </div>
 
       <footer className="flex items-center justify-center gap-2 px-6 py-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/50">

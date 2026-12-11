@@ -1,5 +1,5 @@
 // Image picker with live preview + validation. Used by QuestionForm.
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { resolveImageUrl } from '../../lib/api'
 
 const MAX_MB = 1
@@ -9,18 +9,12 @@ const ACCEPTED = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
 // Preview uses a local objectURL so the helper sees the image instantly, before any upload.
 function QuestionImageUpload({ file, existingUrl, onFileChange, onRemove }) {
   const [localError, setLocalError] = useState(null)
-  const [objectUrl, setObjectUrl] = useState(null)
 
   // Build (and revoke) a local preview URL when a File is selected
-  useEffect(() => {
-    if (!file) {
-      setObjectUrl(null)
-      return
-    }
-    const url = URL.createObjectURL(file)
-    setObjectUrl(url)
-    return () => URL.revokeObjectURL(url)
-  }, [file])
+  const objectUrl = useMemo(() => (file ? URL.createObjectURL(file) : null), [file])
+  useEffect(() => () => {
+    if (objectUrl) URL.revokeObjectURL(objectUrl)
+  }, [objectUrl])
 
   // objectUrl is a local blob (new pick); existingUrl is a backend URL (edit mode)
   const preview = objectUrl || (existingUrl ? resolveImageUrl(existingUrl) : null)

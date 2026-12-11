@@ -1,5 +1,5 @@
 // Profile page. Route: /profile (own). Others live at /profile/:username (PublicProfile).
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useMe, useLogout, usePublicProfile } from '../hooks/queries'
 import { toast } from '../store/toastStore'
 import ErrorState from '../components/ui/ErrorState'
@@ -8,6 +8,7 @@ import t from '../content/profile.json'
 
 function Profile() {
   const navigate = useNavigate()
+  const location = useLocation()
   const { user, isLoading } = useMe()
   const logoutMutation = useLogout()
   // Stats and badges come from the public profile of our own username.
@@ -140,10 +141,11 @@ function Profile() {
       )}
       <ProfileView
         profile={profile}
-      isOwn
-      account={user}
-      onLogout={handleLogout}
+        isOwn
+        onLogout={handleLogout}
         logoutPending={logoutMutation.isPending}
+        backTo={location.state?.backTo}
+        backLabel={location.state?.backLabel}
       />
     </>
   )

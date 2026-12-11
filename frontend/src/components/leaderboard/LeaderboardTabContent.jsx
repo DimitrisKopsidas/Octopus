@@ -1,8 +1,6 @@
-import { useState, useMemo, useEffect, useRef } from 'react'
-import { BookOpen } from 'lucide-react'
+import { useState, useMemo, useRef } from 'react'
 import {
   useLeaderboardUsersAvg,
-  useLeaderboardByCourse,
   useLeaderboardPopularCourses,
   useLeaderboardCoursesAvg,
   useLeaderboardHelpersTotalQuestions,
@@ -17,28 +15,22 @@ import LeaderboardUserCard from './LeaderboardUserCard'
 import { isCurrentUserRow } from './leaderboardUtils'
 import t from '../../content/leaderboard.json'
 
-function LeaderboardTabContent({ activeTab, selectedCourseId }) {
-  const { user } = useMe()
-  const [page, setPage] = useState(1)
+function LeaderboardTabContent({ activeTab }) {
+  const { user, isLoading: meLoading } = useMe()
+  const [pageState, setPageState] = useState({ key: activeTab, page: 1 })
+  const page = pageState.key === activeTab ? pageState.page : 1
+  const setPage = (next) => setPageState({ key: activeTab, page: next })
   const listRef = useRef(null)
 
-  const usersAvgQuery = useLeaderboardUsersAvg()
-  const byCourseQuery = useLeaderboardByCourse(selectedCourseId)
-  const popularQuery = useLeaderboardPopularCourses()
-  const coursesAvgQuery = useLeaderboardCoursesAvg()
-  const helpersQuery = useLeaderboardHelpersTotalQuestions()
-
-  // Reset page when switching tab or changing selected course
-  useEffect(() => {
-    setPage(1)
-  }, [activeTab, selectedCourseId])
+  const usersAvgQuery = useLeaderboardUsersAvg(undefined, { enabled: activeTab === 'users' })
+  const popularQuery = useLeaderboardPopularCourses(undefined, { enabled: activeTab === 'popularCourses' })
+  const coursesAvgQuery = useLeaderboardCoursesAvg(undefined, { enabled: activeTab === 'coursesAvg' })
+  const helpersQuery = useLeaderboardHelpersTotalQuestions(undefined, { enabled: activeTab === 'helpers' })
 
   const currentQuery = useMemo(() => {
     switch (activeTab) {
       case 'users':
         return usersAvgQuery
-      case 'byCourse':
-        return byCourseQuery
       case 'popularCourses':
         return popularQuery
       case 'coursesAvg':
@@ -48,18 +40,7 @@ function LeaderboardTabContent({ activeTab, selectedCourseId }) {
       default:
         return usersAvgQuery
     }
-  }, [activeTab, usersAvgQuery, byCourseQuery, popularQuery, coursesAvgQuery, helpersQuery])
-
-  if (activeTab === 'byCourse' && !selectedCourseId) {
-    return (
-      <div className="text-center py-12 px-4 rounded-2xl bg-white/70 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800">
-        <BookOpen className="w-10 h-10 text-brand-500 mx-auto mb-3 opacity-80" />
-        <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
-          {t.empty.noCourseSelected}
-        </p>
-      </div>
-    )
-  }
+  }, [activeTab, usersAvgQuery, popularQuery, coursesAvgQuery, helpersQuery])
 
   if (currentQuery.isPending) {
     return (
@@ -91,13 +72,15 @@ function LeaderboardTabContent({ activeTab, selectedCourseId }) {
   const paginatedItems = items.slice(startIndex, startIndex + PAGE_SIZE)
 
   // Find logged-in user position if in user-oriented tabs
-  const isUserTab = activeTab === 'users' || activeTab === 'byCourse' || activeTab === 'helpers'
+  const isUserTab = activeTab === 'users' || activeTab === 'helpers'
   const currentUserRankIndex = isUserTab && user ? items.findIndex((r) => isCurrentUserRow(r, user, activeTab)) : -1
   const currentUserRank = currentUserRankIndex !== -1 ? currentUserRankIndex + 1 : null
   const currentUserRow = currentUserRankIndex !== -1 ? items[currentUserRankIndex] : null
 
-  // Only show the podium/bases on helpers (and users) and on page 1! Exclude courses (popular and coursesAvg).
-  const showPodium = (activeTab === 'helpers' || activeTab === 'users') && items.length > 0 && safePage === 1
+  // Show podium on user-oriented tabs on page 1
+  const showPodium = isUserTab && items.length > 0 && safePage === 1
+  const maxValue = items[0]?.value ?? 0
+  const viewKey = `${activeTab}-${safePage}`
 
   const handleGoToPage = (targetPage) => {
     setPage(targetPage)
@@ -106,25 +89,17 @@ function LeaderboardTabContent({ activeTab, selectedCourseId }) {
 
   return (
     <div ref={listRef} className="space-y-6 scroll-mt-20">
-      {/* Current user rank indicator or unauthenticated prompt */}
-      <LeaderboardUserCard
-        user={user}
-        isUserTab={isUserTab}
-        currentUserRank={currentUserRank}
-        currentUserRow={currentUserRow}
-        total={total}
-        safePage={safePage}
-        totalPages={totalPages}
-        pageSize={PAGE_SIZE}
-        tab={activeTab}
-        onGoToUserPage={handleGoToPage}
-      />
+      {/* Login prompt for guests on user-oriented tabs */}
+      <LeaderboardUserCard key={activeTab} user={user} loading={meLoading} isUserTab={isUserTab} />
 
-      {showPodium && <Podium items={items} tab={activeTab} />}
+      {showPodium && <Podium key={`podium-${viewKey}`} items={items} tab={activeTab} />}
 
       <LeaderboardList
+        key={`list-${viewKey}`}
         items={paginatedItems}
         tab={activeTab}
+        isUserTab={isUserTab}
+        maxValue={maxValue}
         startIndex={startIndex}
         currentUserRankIndex={currentUserRankIndex}
         currentUserRow={currentUserRow}

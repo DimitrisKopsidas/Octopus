@@ -1,16 +1,15 @@
-// Fixed question-set cards + coverage. Used by CourseStart (step 2).
+// Backend-managed quiz set cards grouped by examType. Used by CourseStart (step 2).
+import ExamTypeToggle from './ExamTypeToggle'
 import t from '../../content/courseStart.json'
 
 function SystematicStudyPanel({
-  total,
-  setSize,
-  totalSets,
-  sets,
-  completedSets,
+  quizzes,
+  examType,
+  onExamTypeChange,
+  hasMidterm,
   defaultTimerMinutes,
-  coveragePercentage,
   starting,
-  onStartSet,
+  onStartQuiz,
 }) {
   return (
     <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-6 space-y-6">
@@ -19,71 +18,48 @@ function SystematicStudyPanel({
           {t.systematic.explanationTitle}
         </h3>
         <p className="text-xs text-brand-800 dark:text-brand-400 leading-relaxed">
-          {t.systematic.explanationTemplate
-            .replace('{setSize}', setSize)
-            .replace('{total}', total)
-            .replace('{totalSets}', totalSets)}
+          Κάθε σετ περιέχει συγκεκριμένες ερωτήσεις του μαθήματος. Λύνοντας όλα τα σετ, εξασφαλίζεις ότι έχεις εξασκηθεί σε όλο το διαθέσιμο υλικό χωρίς επαναλήψεις!
         </p>
       </div>
 
-      {/* <div className="space-y-2">
-        <div className="flex items-baseline justify-between">
-          <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
-            {t.systematic.coverageLabel}
-          </span>
-          <span className="text-xl font-bold text-brand-600 dark:text-brand-400 tabular-nums">
-            {coveragePercentage}% {coveragePercentage === 100 && '🏆'}
-          </span>
-        </div>
-        <div className="h-3 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden border border-slate-200/50 dark:border-slate-700/50">
-          <div
-            className="h-full bg-gradient-to-r from-brand-500 to-brand-600 transition-all duration-500 rounded-full"
-            style={{ width: `${coveragePercentage}%` }}
-          />
-        </div>
-        <p className="text-[10px] text-slate-500 dark:text-slate-400">
-          {coveragePercentage === 100 ? t.systematic.coverageDone : t.systematic.coveragePending}
-        </p>
-      </div> */}
+      {hasMidterm && <ExamTypeToggle value={examType} onChange={onExamTypeChange} />}
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        {sets.map((set) => {
-          const completed = completedSets[set.index]
-          return (
-            <SetCard
-              key={set.index}
-              set={set}
-              completed={completed}
+      {quizzes.length === 0 ? (
+        <div className="rounded-lg border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center">
+          <p className="text-sm text-slate-600 dark:text-slate-400 mb-1">
+            Δεν έχουν δημιουργηθεί ακόμα σετ quiz για αυτή την κατηγορία.
+          </p>
+          <p className="text-xs text-slate-500 dark:text-slate-500">
+            Μπορείς να εξασκηθείς από την «Προσομοίωση Εξέτασης» με τυχαίες ερωτήσεις.
+          </p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {quizzes.map((quiz) => (
+            <QuizCard
+              key={quiz.id}
+              quiz={quiz}
               defaultTimerMinutes={defaultTimerMinutes}
               starting={starting}
-              onStart={() => onStartSet(set)}
+              onStart={() => onStartQuiz(quiz)}
             />
-          )
-        })}
-      </div>
+          ))}
+        </div>
+      )}
     </div>
   )
 }
 
-function SetCard({ set, completed, defaultTimerMinutes, starting, onStart }) {
+function QuizCard({ quiz, defaultTimerMinutes, starting, onStart }) {
   return (
-    <div
-      className={`flex flex-col rounded-lg border p-4 shadow-sm transition-all ${
-        completed
-          ? 'bg-slate-50/50 dark:bg-slate-900/30 border-slate-300 dark:border-slate-800'
-          : 'bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800 hover:border-brand-300 dark:hover:border-brand-700'
-      }`}
-    >
+    <div className="flex flex-col rounded-lg border p-4 shadow-sm transition-all bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800 hover:border-brand-300 dark:hover:border-brand-700">
       <div className="flex items-start justify-between mb-3">
         <div>
           <h4 className="font-semibold text-slate-900 dark:text-slate-200 text-sm">
-            {t.systematic.setLabel} {set.index + 1}
+            {t.systematic.setLabel} {quiz.setNum}
           </h4>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            {t.systematic.setRangeTemplate
-              .replace('{start}', set.start)
-              .replace('{end}', set.end)
-              .replace('{count}', set.count)}
+            {quiz.questionCount} {quiz.questionCount === 1 ? 'ερώτηση' : 'ερωτήσεις'}
           </p>
           {defaultTimerMinutes != null && (
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 inline-flex items-center gap-1">
@@ -92,24 +68,15 @@ function SetCard({ set, completed, defaultTimerMinutes, starting, onStart }) {
             </p>
           )}
         </div>
-        {completed && (
-          <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded">
-            ✓ {completed.score}/{completed.total}
-          </span>
-        )}
       </div>
 
       <button
         type="button"
         onClick={onStart}
         disabled={starting}
-        className={`mt-auto w-full py-2 rounded-md text-xs font-semibold shadow-sm transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
-          completed
-            ? 'bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200'
-            : 'bg-brand-600 hover:bg-brand-700 text-white'
-        }`}
+        className="mt-auto w-full py-2 rounded-md text-xs font-semibold shadow-sm transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed bg-brand-600 hover:bg-brand-700 text-white"
       >
-        {starting ? t.systematic.loadingSet : completed ? t.systematic.repeatSet : t.systematic.startSet}
+        {starting ? t.systematic.loadingSet : t.systematic.startSet}
       </button>
     </div>
   )

@@ -30,6 +30,29 @@ function QuestionForm({ courseId, initialQuestion, onCreated, onUpdated, onCance
           </div>
         )}
 
+        {/* Exam type selector */}
+        <section>
+          <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+            Κατηγορία εξέτασης
+          </label>
+          <div className="flex gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-950">
+            <button
+              type="button"
+              onClick={() => form.setExamType('EXAM')}
+              className={form.examType === 'EXAM' ? tabActive : tabInactive}
+            >
+              Τελική Εξέταση
+            </button>
+            <button
+              type="button"
+              onClick={() => form.setExamType('MIDTERM')}
+              className={form.examType === 'MIDTERM' ? tabActive : tabInactive}
+            >
+              Πρόοδος
+            </button>
+          </div>
+        </section>
+
         {/* Question title */}
         <section>
           <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">

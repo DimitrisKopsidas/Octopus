@@ -35,10 +35,23 @@ export const qk = {
   questions: {
     all: ['questions'],
     byCourse: (courseId) => ['questions', 'byCourse', String(courseId)],
-    settings: (courseId) => ['questions', 'settings', String(courseId)],
+    settings: (courseId, examType = null) =>
+      examType
+        ? ['questions', 'settings', String(courseId), examType]
+        : ['questions', 'settings', String(courseId)],
   },
-  bundles: {
-    count: () => ['bundles', 'count'],
+  quizzes: {
+    all: ['quizzes'],
+    byCourse: (courseId) => ['quizzes', 'byCourse', String(courseId)],
+    detail: (quizId) => ['quizzes', 'detail', String(quizId)],
+  },
+  attempts: {
+    all: ['attempts'],
+    list: (params) => ['attempts', 'list', params],
+    detail: (attemptId) => ['attempts', 'detail', String(attemptId)],
+    count: () => ['attempts', 'count'],
+    courseCount: (courseId) => ['attempts', 'count', String(courseId)],
+    mistakesCount: (courseId) => ['attempts', 'mistakesCount', String(courseId)],
   },
   auth: {
     // The logged-in user. Login and logout invalidate this key; everything that
@@ -72,7 +85,6 @@ export const qk = {
   leaderboard: {
     all: ['leaderboard'],
     usersAvg: () => ['leaderboard', 'users', 'avg'],
-    byCourse: (courseId) => ['leaderboard', 'courses', String(courseId)],
     popularCourses: () => ['leaderboard', 'courses', 'popular'],
     coursesAvg: () => ['leaderboard', 'courses', 'avg'],
     helpersTotalQuestions: () => ['leaderboard', 'helpers', 'total_questions'],
@@ -85,6 +97,11 @@ export const qk = {
     search: (params) => ['community', 'search', params],
     summary: () => ['community', 'summary'],
     activity: (params) => ['community', 'activity', params],
+  },
+  reports: {
+    all: ['reports'],
+    list: (params) => ['reports', 'list', params],
+    count: () => ['reports', 'count'],
   },
 }
 

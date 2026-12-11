@@ -52,6 +52,7 @@ export function statsOf(user) {
     coursesPracticed: n(s.coursesPracticed),
     perfectQuizzes: n(s.perfectQuizzes),
     nightOwlQuizzes: n(s.nightOwlQuizzes),
+    resolvedReports: n(s.resolvedReports),
   }
 }
 
