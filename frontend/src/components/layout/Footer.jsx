@@ -1,5 +1,5 @@
 // Site footer (brand, version badge, nav links, credits). Rendered by Layout.
-import { NavLink } from 'react-router-dom'
+import { Link, NavLink } from 'react-router-dom'
 import logo from '../../assets/logo.png'
 import t from '../../content/layout.json'
 
@@ -30,9 +30,13 @@ function Footer() {
             <div className="flex items-center gap-2 mb-3">
               <img src={logo} alt="Octopus" className="w-7 h-7" />
               <span className="font-bold text-lg tracking-tight text-slate-900 dark:text-slate-200">{t.brand}</span>
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-brand-700 dark:text-brand-400 bg-brand-100/70 dark:bg-brand-900/40 px-1.5 py-0.5 rounded-full">
+              <Link
+                to="/info#roadmap"
+                title="Δες τι νέο μπήκε"
+                className="text-[10px] font-semibold uppercase tracking-wider text-brand-700 dark:text-brand-400 bg-brand-100/70 dark:bg-brand-900/40 hover:bg-brand-200/80 dark:hover:bg-brand-900/70 px-2 py-0.5 rounded-full transition-colors"
+              >
                 {t.footer.version}
-              </span>
+              </Link>
             </div>
             <p className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed">
               {t.footer.tagline}
