@@ -84,7 +84,6 @@ export const qk = {
   leaderboard: {
     all: ['leaderboard'],
     usersAvg: () => ['leaderboard', 'users', 'avg'],
-    byCourse: (courseId) => ['leaderboard', 'courses', String(courseId)],
     popularCourses: () => ['leaderboard', 'courses', 'popular'],
     coursesAvg: () => ['leaderboard', 'courses', 'avg'],
     helpersTotalQuestions: () => ['leaderboard', 'helpers', 'total_questions'],

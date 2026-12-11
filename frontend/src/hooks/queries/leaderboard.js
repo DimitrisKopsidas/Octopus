@@ -11,15 +11,6 @@ export function useLeaderboardUsersAvg(fallbackError = 'Σφάλμα φόρτω�
   return { ...q, error: q.error ? toMessage(q.error, fallbackError) : null }
 }
 
-export function useLeaderboardByCourse(courseId, fallbackError = 'Σφάλμα φόρτωσης κατάταξης μαθήματος') {
-  const q = useQuery({
-    queryKey: qk.leaderboard.byCourse(courseId),
-    queryFn: () => leaderboardApi.getByCourse(courseId),
-    enabled: Boolean(courseId),
-  })
-  return { ...q, error: q.error ? toMessage(q.error, fallbackError) : null }
-}
-
 export function useLeaderboardPopularCourses(fallbackError = 'Σφάλμα φόρτωσης δημοφιλών μαθημάτων') {
   const q = useQuery({
     queryKey: qk.leaderboard.popularCourses(),
