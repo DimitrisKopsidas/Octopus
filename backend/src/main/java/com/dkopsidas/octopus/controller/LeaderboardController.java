@@ -18,31 +18,31 @@ public class LeaderboardController {
     private final LeaderboardService leaderboardService;
 
     @GetMapping("/users/avg")
-    public ResponseEntity<List> getAvgScore() {
+    public ResponseEntity<List<LeaderboardRowDto>> getAvgScore() {
         List<LeaderboardRowDto> avgLeaderboard = leaderboardService.getUsersByAverageScore();
         return ResponseEntity.ok(avgLeaderboard);
     }
 
     @GetMapping("/courses/{course_id}")
-    public ResponseEntity<List> getByCourse(@PathVariable Long course_id) {
+    public ResponseEntity<List<LeaderboardRowDto>> getByCourse(@PathVariable Long course_id) {
         List<LeaderboardRowDto> byCourse = leaderboardService.getLeaderboardByCourse(course_id);
         return ResponseEntity.ok(byCourse);
     }
 
     @GetMapping("/courses/popular")
-    public ResponseEntity<List> getPopularCourses() {
+    public ResponseEntity<List<LeaderboardRowDto>> getPopularCourses() {
         List<LeaderboardRowDto> allCourses = leaderboardService.getMostPopularCourses();
         return ResponseEntity.ok(allCourses);
     }
 
     @GetMapping("/courses/avg")
-    public ResponseEntity<List> getAvgScoreByCourse() {
+    public ResponseEntity<List<LeaderboardRowDto>> getAvgScoreByCourse() {
         List<LeaderboardRowDto> avgLeaderboard = leaderboardService.getCoursesByAverageScore();
         return ResponseEntity.ok(avgLeaderboard);
     }
 
     @GetMapping("/helpers/total_questions")
-    public ResponseEntity<List> getHelperByTotalQuestions() {
+    public ResponseEntity<List<LeaderboardRowDto>> getHelperByTotalQuestions() {
         List<LeaderboardRowDto> helpers = leaderboardService.getHelperByTotalQuestions();
         return ResponseEntity.ok(helpers);
     }

@@ -26,7 +26,7 @@ function Leaderboard() {
 function LeaderboardBoard() {
   const [searchParams, setSearchParams] = useSearchParams()
   const requestedTab = searchParams.get('tab')
-  const activeTab = requestedTab && TAB_ICONS[requestedTab] ? requestedTab : 'users'
+  const activeTab = requestedTab && Object.hasOwn(TAB_ICONS, requestedTab) ? requestedTab : 'users'
   const ActiveTabIcon = TAB_ICONS[activeTab] || Trophy
 
   const handleTabSelect = (key) => {

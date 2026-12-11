@@ -16,16 +16,16 @@ import { isCurrentUserRow } from './leaderboardUtils'
 import t from '../../content/leaderboard.json'
 
 function LeaderboardTabContent({ activeTab }) {
-  const { user } = useMe()
+  const { user, isLoading: meLoading } = useMe()
   const [pageState, setPageState] = useState({ key: activeTab, page: 1 })
   const page = pageState.key === activeTab ? pageState.page : 1
   const setPage = (next) => setPageState({ key: activeTab, page: next })
   const listRef = useRef(null)
 
-  const usersAvgQuery = useLeaderboardUsersAvg()
-  const popularQuery = useLeaderboardPopularCourses()
-  const coursesAvgQuery = useLeaderboardCoursesAvg()
-  const helpersQuery = useLeaderboardHelpersTotalQuestions()
+  const usersAvgQuery = useLeaderboardUsersAvg(undefined, { enabled: activeTab === 'users' })
+  const popularQuery = useLeaderboardPopularCourses(undefined, { enabled: activeTab === 'popularCourses' })
+  const coursesAvgQuery = useLeaderboardCoursesAvg(undefined, { enabled: activeTab === 'coursesAvg' })
+  const helpersQuery = useLeaderboardHelpersTotalQuestions(undefined, { enabled: activeTab === 'helpers' })
 
   const currentQuery = useMemo(() => {
     switch (activeTab) {
@@ -90,7 +90,7 @@ function LeaderboardTabContent({ activeTab }) {
   return (
     <div ref={listRef} className="space-y-6 scroll-mt-20">
       {/* Login prompt for guests on user-oriented tabs */}
-      <LeaderboardUserCard key={activeTab} user={user} isUserTab={isUserTab} />
+      <LeaderboardUserCard key={activeTab} user={user} loading={meLoading} isUserTab={isUserTab} />
 
       {showPodium && <Podium key={`podium-${viewKey}`} items={items} tab={activeTab} />}
 

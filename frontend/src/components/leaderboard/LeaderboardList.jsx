@@ -100,13 +100,14 @@ function LeaderboardList({
                 </span>
 
                 {isUserTab && row.username ? (
-                  <UserAvatar
-                    name={row.name}
-                    username={row.username}
-                    role={row.role}
-                    size="sm"
-                    className="hidden sm:flex shadow-none"
-                  />
+                  <div className="hidden sm:block shrink-0">
+                    <UserAvatar
+                      name={row.name}
+                      username={row.username}
+                      role={row.role}
+                      size="sm"
+                    />
+                  </div>
                 ) : !isUserTab ? (
                   <div className="hidden sm:flex w-8 h-8 rounded-lg bg-brand-50 dark:bg-brand-950/50 border border-brand-200/60 dark:border-brand-800/60 text-brand-600 dark:text-brand-400 items-center justify-center shrink-0">
                     <BookOpen className="w-4 h-4" />
@@ -117,7 +118,7 @@ function LeaderboardList({
                   <UserLink
                     username={row.username}
                     showUnderline={false}
-                    className="font-medium text-sm text-slate-900 dark:text-slate-100 truncate"
+                    className="block max-w-full font-semibold text-sm text-slate-900 dark:text-slate-100 truncate"
                   >
                     {row.name || 'Ανώνυμος'}
                   </UserLink>
@@ -163,40 +164,46 @@ function LeaderboardList({
               <span className="text-xs font-black tracking-[0.35em]">•••</span>
             </li>
             <li
-              onClick={() => onGoToPage?.(Math.ceil(currentUserRank / pageSize))}
-              title={t.pinnedRow?.tooltip || 'Κλικ για μετάβαση στη σελίδα σου'}
               style={{ animationDelay: `${Math.min(items.length, 8) * 30 + 40}ms` }}
-              className="flex items-center justify-between px-4 sm:px-6 py-3.5 bg-brand-50/90 dark:bg-brand-950/60 ring-2 ring-inset ring-brand-500/80 font-semibold border-t-2 border-brand-200 dark:border-brand-800/80 shadow-inner cursor-pointer hover:bg-brand-100/80 dark:hover:bg-brand-900/70 transition-colors animate-row-enter group"
+              className="border-t-2 border-brand-200 dark:border-brand-800/80 animate-row-enter"
             >
-              <div className="flex items-center gap-3 min-w-0 pr-4">
-                <span className="w-8 h-8 rounded-xl text-xs font-black flex items-center justify-center shrink-0 bg-brand-600 text-white shadow-sm shadow-brand-600/30 tabular-nums">
-                  {currentUserRank}
-                </span>
-                {currentUserRow.username && (
-                  <UserAvatar
-                    name={currentUserRow.name}
-                    username={currentUserRow.username}
-                    role={currentUserRow.role}
-                    size="sm"
-                    className="hidden sm:flex shadow-none"
-                  />
-                )}
-                <span className="font-bold text-sm text-slate-900 dark:text-slate-100 truncate">
-                  {currentUserRow.name || 'Ανώνυμος'}
-                </span>
-                <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-brand-200/80 dark:bg-brand-900 text-brand-800 dark:text-brand-300 border border-brand-300 dark:border-brand-700/60 shrink-0">
-                  {t.userRank?.you || 'Εσύ'}
-                </span>
-              </div>
+              <button
+                type="button"
+                onClick={() => onGoToPage?.(Math.ceil(currentUserRank / pageSize))}
+                title={t.pinnedRow?.tooltip || 'Κλικ για μετάβαση στη σελίδα σου'}
+                className="w-full text-left flex items-center justify-between px-4 sm:px-6 py-3.5 bg-brand-50/90 dark:bg-brand-950/60 ring-2 ring-inset ring-brand-500/80 font-semibold shadow-inner cursor-pointer hover:bg-brand-100/80 dark:hover:bg-brand-900/70 focus:outline-none focus-visible:ring-brand-600 transition-colors group"
+              >
+                <div className="flex items-center gap-3 min-w-0 pr-4">
+                  <span className="w-8 h-8 rounded-xl text-xs font-black flex items-center justify-center shrink-0 bg-brand-600 text-white shadow-sm shadow-brand-600/30 tabular-nums">
+                    {currentUserRank}
+                  </span>
+                  {currentUserRow.username && (
+                    <div className="hidden sm:block shrink-0">
+                      <UserAvatar
+                        name={currentUserRow.name}
+                        username={currentUserRow.username}
+                        role={currentUserRow.role}
+                        size="sm"
+                      />
+                    </div>
+                  )}
+                  <span className="font-bold text-sm text-slate-900 dark:text-slate-100 truncate">
+                    {currentUserRow.name || 'Ανώνυμος'}
+                  </span>
+                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-brand-200/80 dark:bg-brand-900 text-brand-800 dark:text-brand-300 border border-brand-300 dark:border-brand-700/60 shrink-0">
+                    {t.userRank?.you || 'Εσύ'}
+                  </span>
+                </div>
 
-              <div className="flex items-center gap-3 shrink-0">
-                <span className="font-extrabold text-sm sm:text-base text-brand-600 dark:text-brand-400 tabular-nums">
-                  {formatValue(tab, currentUserRow.value)}
-                </span>
-                <span className="text-xs font-bold text-brand-600 dark:text-brand-400 group-hover:translate-x-0.5 transition-transform flex items-center gap-1">
-                  {(t.pinnedRow?.goToPage || 'Σελ. {page} →').replace('{page}', Math.ceil(currentUserRank / pageSize))}
-                </span>
-              </div>
+                <div className="flex items-center gap-3 shrink-0">
+                  <span className="font-extrabold text-sm sm:text-base text-brand-600 dark:text-brand-400 tabular-nums">
+                    {formatValue(tab, currentUserRow.value)}
+                  </span>
+                  <span className="text-xs font-bold text-brand-600 dark:text-brand-400 group-hover:translate-x-0.5 transition-transform flex items-center gap-1">
+                    {(t.pinnedRow?.goToPage || 'Σελ. {page} →').replace('{page}', Math.ceil(currentUserRank / pageSize))}
+                  </span>
+                </div>
+              </button>
             </li>
           </>
         )}

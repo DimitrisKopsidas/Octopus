@@ -63,11 +63,11 @@ function PodiumSlot({ item, rank, tab, delayMs = 0, className = '' }) {
         {label}
       </span>
 
-      <div className="max-w-full px-1 truncate">
+      <div className="max-w-full px-1">
         <UserLink
           username={item.username}
           showUnderline={false}
-          className={`${isFirst ? 'text-sm sm:text-base font-bold text-slate-900 dark:text-white' : 'text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-200'} truncate`}
+          className={`block max-w-full ${isFirst ? 'text-sm sm:text-base font-bold text-slate-900 dark:text-white' : 'text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-200'} truncate`}
         >
           {item.name || 'Ανώνυμος'}
         </UserLink>

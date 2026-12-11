@@ -2,8 +2,8 @@ import { Link } from 'react-router-dom'
 import { Sparkles, LogIn } from 'lucide-react'
 import t from '../../content/leaderboard.json'
 
-function LeaderboardUserCard({ user, isUserTab }) {
-  if (user || !isUserTab) return null
+function LeaderboardUserCard({ user, loading = false, isUserTab }) {
+  if (user || loading || !isUserTab) return null
 
   return (
     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-gradient-to-r from-brand-50/80 via-white to-brand-50/40 dark:from-brand-950/40 dark:via-slate-900 dark:to-brand-950/20 border border-brand-200/70 dark:border-brand-800/60 shadow-sm animate-fade-up">

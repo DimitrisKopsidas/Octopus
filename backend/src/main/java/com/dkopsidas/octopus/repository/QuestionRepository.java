@@ -53,7 +53,7 @@ public interface QuestionRepository extends JpaRepository<Question, Long> {
                 JOIN users u ON u.id = q.created_by
             WHERE q.is_active = true AND u.active = true
             GROUP BY u.id
-            ORDER BY value DESC
+            ORDER BY value DESC, u.username ASC
             """, nativeQuery = true)
     List<LeaderboardRowDto> findQuestionsCreatedByUser();
 }

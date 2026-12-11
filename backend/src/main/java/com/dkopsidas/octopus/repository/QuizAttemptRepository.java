@@ -53,9 +53,10 @@ public interface QuizAttemptRepository extends JpaRepository<QuizAttempt, UUID>,
                 u.username AS username, u.role AS role
             FROM quiz_attempts qa
                 JOIN users u ON u.id = qa.user_id
-            WHERE qa.finished_at IS NOT NULL AND u.active = true
+            WHERE qa.finished_at IS NOT NULL AND qa.question_count > 0 AND u.active = true
             GROUP BY u.id
-            ORDER BY value DESC
+            HAVING COUNT(*) >= 3
+            ORDER BY value DESC, COUNT(*) DESC, u.username ASC
             """, nativeQuery = true)
     List<LeaderboardRowDto> findUsersByAverageScore();
 
@@ -66,7 +67,7 @@ public interface QuizAttemptRepository extends JpaRepository<QuizAttempt, UUID>,
                 JOIN users u ON u.id = qa.user_id
             WHERE qa.course_id = :courseId AND qa.finished_at IS NOT NULL AND u.active = true
             GROUP BY u.id
-            ORDER BY value DESC
+            ORDER BY value DESC, COUNT(*) DESC, u.username ASC
             """, nativeQuery = true)
     List<LeaderboardRowDto> findLeaderboardByCourse(@Param("courseId") Long courseId);
 
@@ -85,7 +86,7 @@ public interface QuizAttemptRepository extends JpaRepository<QuizAttempt, UUID>,
             ) t
                 JOIN courses c ON c.id = t.course_id
             GROUP BY c.id, c.name
-            ORDER BY value DESC
+            ORDER BY value DESC, c.id ASC
             """, nativeQuery = true)
     List<LeaderboardRowDto> findMostPopularCourses();
 
@@ -94,9 +95,9 @@ public interface QuizAttemptRepository extends JpaRepository<QuizAttempt, UUID>,
                 NULL::varchar AS username, NULL::varchar AS role
             FROM quiz_attempts qa
                 JOIN courses c ON c.id = qa.course_id
-            WHERE qa.finished_at IS NOT NULL
+            WHERE qa.finished_at IS NOT NULL AND qa.question_count > 0
             GROUP BY c.id, c.name
-            ORDER BY value DESC
+            ORDER BY value DESC, COUNT(*) DESC, c.id ASC
             """, nativeQuery = true)
     List<LeaderboardRowDto> findCoursesByAverageScore();
 }
