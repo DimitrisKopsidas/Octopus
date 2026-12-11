@@ -84,6 +84,7 @@ export function useSubmitAttempt() {
       }
       qc.invalidateQueries({ queryKey: qk.attempts.all })
       qc.invalidateQueries({ queryKey: qk.community.all })
+      qc.invalidateQueries({ queryKey: qk.leaderboard.all })
     },
   })
 }

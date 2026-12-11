@@ -49,27 +49,31 @@ public interface QuizAttemptRepository extends JpaRepository<QuizAttempt, UUID>,
                 THEN REGEXP_REPLACE(TRIM(u.discord_name), '^@', '') ELSE u.display_name END""";
 
     @Query(value = "SELECT " + PUBLIC_NAME + """
-             AS name, AVG(qa.correct_count * 100.0 / qa.question_count)::double precision AS value
+             AS name, AVG(qa.correct_count * 100.0 / qa.question_count)::double precision AS value,
+                u.username AS username, u.role AS role
             FROM quiz_attempts qa
                 JOIN users u ON u.id = qa.user_id
-            WHERE qa.finished_at IS NOT NULL AND u.active = true
+            WHERE qa.finished_at IS NOT NULL AND qa.question_count > 0 AND u.active = true
             GROUP BY u.id
-            ORDER BY value DESC
+            HAVING COUNT(*) >= 3
+            ORDER BY value DESC, COUNT(*) DESC, u.username ASC
             """, nativeQuery = true)
     List<LeaderboardRowDto> findUsersByAverageScore();
 
     @Query(value = "SELECT " + PUBLIC_NAME + """
-             AS name, SUM(qa.correct_count)::double precision AS value
+             AS name, SUM(qa.correct_count)::double precision AS value,
+                u.username AS username, u.role AS role
             FROM quiz_attempts qa
                 JOIN users u ON u.id = qa.user_id
             WHERE qa.course_id = :courseId AND qa.finished_at IS NOT NULL AND u.active = true
             GROUP BY u.id
-            ORDER BY value DESC
+            ORDER BY value DESC, COUNT(*) DESC, u.username ASC
             """, nativeQuery = true)
     List<LeaderboardRowDto> findLeaderboardByCourse(@Param("courseId") Long courseId);
 
     @Query(value = """
-            SELECT c.name AS name, COUNT(*)::double precision AS value
+            SELECT c.name AS name, COUNT(*)::double precision AS value,
+                NULL::varchar AS username, NULL::varchar AS role
             FROM (
                 SELECT course_id FROM (
                     SELECT DISTINCT ba.bundle_id, q.course_id
@@ -82,17 +86,18 @@ public interface QuizAttemptRepository extends JpaRepository<QuizAttempt, UUID>,
             ) t
                 JOIN courses c ON c.id = t.course_id
             GROUP BY c.id, c.name
-            ORDER BY value DESC
+            ORDER BY value DESC, c.id ASC
             """, nativeQuery = true)
     List<LeaderboardRowDto> findMostPopularCourses();
 
     @Query(value = """
-            SELECT c.name AS name, AVG(qa.correct_count * 100.0 / qa.question_count)::double precision AS value
+            SELECT c.name AS name, AVG(qa.correct_count * 100.0 / qa.question_count)::double precision AS value,
+                NULL::varchar AS username, NULL::varchar AS role
             FROM quiz_attempts qa
                 JOIN courses c ON c.id = qa.course_id
-            WHERE qa.finished_at IS NOT NULL
+            WHERE qa.finished_at IS NOT NULL AND qa.question_count > 0
             GROUP BY c.id, c.name
-            ORDER BY value DESC
+            ORDER BY value DESC, COUNT(*) DESC, c.id ASC
             """, nativeQuery = true)
     List<LeaderboardRowDto> findCoursesByAverageScore();
 }

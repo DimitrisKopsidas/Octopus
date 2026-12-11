@@ -103,6 +103,7 @@ export function useUpdateUserRole() {
     mutationFn: ({ userId, role }) => usersApi.updateRole(userId, role),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: qk.users.all })
+      qc.invalidateQueries({ queryKey: qk.leaderboard.all })
     },
   })
 }
@@ -113,6 +114,7 @@ export function useToggleUserStatus() {
     mutationFn: ({ userId, active }) => usersApi.toggleStatus(userId, active),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: qk.users.all })
+      qc.invalidateQueries({ queryKey: qk.leaderboard.all })
     },
   })
 }

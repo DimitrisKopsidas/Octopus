@@ -2,6 +2,7 @@
 // Own profile adds: Discord, Settings link, logout and a link to /achievements.
 import { Link } from 'react-router-dom'
 import { Calendar, GraduationCap, LogOut, Settings, Waves, Percent, BookOpen, PenLine, ArrowRight } from 'lucide-react'
+import BackButton from '../ui/BackButton'
 import UserAvatar from '../user/UserAvatar'
 import RoleBadge from '../user/RoleBadge'
 import UserBadges from '../user/UserBadges'
@@ -63,7 +64,7 @@ export function ProfileViewSkeleton() {
 /**
  * @param profile  PublicUserDto
  */
-function ProfileView({ profile, isOwn = false, onLogout, logoutPending = false }) {
+function ProfileView({ profile, isOwn = false, onLogout, logoutPending = false, backTo = null, backLabel = null }) {
   const badges = computeBadges(profile)
   const founder = hasBadge(badges, 'FOUNDER')
   const cohort = cohortLabel(profile.year)
@@ -71,6 +72,8 @@ function ProfileView({ profile, isOwn = false, onLogout, logoutPending = false }
 
   return (
     <div className="max-w-4xl mx-auto py-8 space-y-6 animate-fade-up">
+      {backTo && <BackButton to={backTo} label={backLabel || t.public.back.default} />}
+
       {/* Header */}
       <section className="group relative rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden">
         <div className={`relative h-28 sm:h-32 bg-gradient-to-br ${BANNER[profile.role] ?? BANNER.STUDENT}`}>
