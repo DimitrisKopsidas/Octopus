@@ -1,6 +1,25 @@
 import { useState, useMemo, useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import { BookOpen, Search, ChevronDown, Check, X } from 'lucide-react'
 import t from '../../content/leaderboard.json'
+
+function computeMenuPos(el) {
+  if (!el) return null
+  const rect = el.getBoundingClientRect()
+  const margin = 12
+  const gap = 8
+  const spaceBelow = window.innerHeight - rect.bottom - margin - gap
+  const spaceAbove = rect.top - margin - gap
+  const openUp = spaceBelow < 220 && spaceAbove > spaceBelow
+  const avail = Math.max(160, Math.min(340, openUp ? spaceAbove : spaceBelow))
+  return {
+    left: Math.max(margin, rect.left),
+    width: Math.min(rect.width, window.innerWidth - margin * 2),
+    top: openUp ? undefined : rect.bottom + gap,
+    bottom: openUp ? window.innerHeight - rect.top + gap : undefined,
+    listMaxHeight: Math.max(100, avail - 68),
+  }
+}
 
 function CourseSearchCombobox({
   courses,
@@ -11,21 +30,53 @@ function CourseSearchCombobox({
   placeholder = t.courseSelect.placeholder,
 }) {
   const [open, setOpen] = useState(false)
+  const [menuPos, setMenuPos] = useState(null)
   const [search, setSearch] = useState('')
   const [filterWithDataOnly, setFilterWithDataOnly] = useState(false)
   const containerRef = useRef(null)
+  const triggerRef = useRef(null)
+  const dropdownRef = useRef(null)
   const hasQuizDataFeature = coursesWithQuizzesSet != null
 
-  // Close on outside click
+  function toggleOpen() {
+    if (open) {
+      setOpen(false)
+      return
+    }
+    setMenuPos(computeMenuPos(triggerRef.current))
+    setOpen(true)
+  }
+
+  // Close on outside click / Escape and keep portaled menu aligned on resize/scroll
   useEffect(() => {
+    if (!open) return
     function handleClickOutside(event) {
-      if (containerRef.current && !containerRef.current.contains(event.target)) {
+      const inTrigger = containerRef.current?.contains(event.target)
+      const inMenu = dropdownRef.current?.contains(event.target)
+      if (!inTrigger && !inMenu) {
         setOpen(false)
       }
     }
+    function handleKeyDown(event) {
+      if (event.key === 'Escape') {
+        event.stopPropagation()
+        setOpen(false)
+      }
+    }
+    function handleReposition() {
+      setMenuPos(computeMenuPos(triggerRef.current))
+    }
     document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
-  }, [])
+    document.addEventListener('keydown', handleKeyDown, true)
+    window.addEventListener('resize', handleReposition)
+    window.addEventListener('scroll', handleReposition, true)
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside)
+      document.removeEventListener('keydown', handleKeyDown, true)
+      window.removeEventListener('resize', handleReposition)
+      window.removeEventListener('scroll', handleReposition, true)
+    }
+  }, [open])
 
   const selectedCourse = useMemo(() => {
     return courses.find((c) => String(c.id) === String(selectedCourseId)) || null
@@ -50,8 +101,9 @@ function CourseSearchCombobox({
     <div ref={containerRef} className="relative w-full">
       {/* Trigger Button with clean well-spaced Chevron Arrow */}
       <button
+        ref={triggerRef}
         type="button"
-        onClick={() => setOpen((prev) => !prev)}
+        onClick={toggleOpen}
         className="w-full flex items-center justify-between px-4 py-3 text-left rounded-2xl bg-slate-50/80 dark:bg-slate-950/80 border border-slate-200 dark:border-slate-800 shadow-sm hover:border-brand-500/60 dark:hover:border-brand-500/60 focus:outline-none focus:ring-2 focus:ring-brand-500 transition-all cursor-pointer group"
       >
         <div className="flex items-center gap-3 min-w-0 pr-3">
@@ -108,9 +160,19 @@ function CourseSearchCombobox({
         </div>
       </button>
 
-      {/* Dropdown Menu Panel with search input */}
-      {open && (
-        <div className="absolute top-full left-0 right-0 mt-2 z-40 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden animate-fade-up">
+      {/* Dropdown Menu Panel portaled to document.body so it never clips inside modals */}
+      {open && menuPos && createPortal(
+        <div
+          ref={dropdownRef}
+          style={{
+            position: 'fixed',
+            left: menuPos.left,
+            width: menuPos.width,
+            top: menuPos.top,
+            bottom: menuPos.bottom,
+          }}
+          className="z-[60] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden animate-fade-up"
+        >
           {/* Search Header */}
           <div className="p-3 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 space-y-2">
             <div className="relative">
@@ -165,7 +227,10 @@ function CourseSearchCombobox({
           </div>
 
           {/* Courses List with dark scrollbar */}
-          <ul className="max-h-56 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/60 p-1">
+          <ul
+            style={{ maxHeight: menuPos.listMaxHeight }}
+            className="overflow-y-auto scrollbar-custom divide-y divide-slate-100 dark:divide-slate-800/60 p-1"
+          >
             {allowClear && !search.trim() && (
               <li>
                 <button
@@ -229,7 +294,8 @@ function CourseSearchCombobox({
               })
             )}
           </ul>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   )

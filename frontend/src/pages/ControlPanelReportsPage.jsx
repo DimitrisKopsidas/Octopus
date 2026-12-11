@@ -1,6 +1,17 @@
 // Helper & Admin Question Reports Pool page (/control-panel/reports).
 import { useState } from 'react'
-import { Flag, Hand, RefreshCw, SlidersHorizontal } from 'lucide-react'
+import {
+  BookOpen,
+  CheckCircle2,
+  Edit3,
+  Flag,
+  Hand,
+  PowerOff,
+  RefreshCw,
+  SlidersHorizontal,
+  Undo2,
+  XCircle,
+} from 'lucide-react'
 import PanelNavigation from '../components/layout/PanelNavigation'
 import QuestionForm from '../components/question/QuestionForm'
 import ReportCard from '../components/reports/ReportCard'
@@ -23,33 +34,76 @@ import {
 } from '../hooks/queries'
 import { extractErrorMessage } from '../lib/api'
 import { fetchCurrentProfile, checkAchievementsAfter } from '../lib/achievementCelebration'
+import { getReasonMeta } from '../lib/reportLabels'
 import { toast } from '../store/toastStore'
 import t from '../content/controlPanel.json'
 
 const PAGE_SIZE = 15
-const EMPTY_FILTERS = { courseId: '', reason: '' }
+const DEFAULT_FILTERS = { status: 'OPEN', courseId: '', reason: '', mineOnly: false }
 
-function countActiveFilters(f) {
-  return (f.courseId ? 1 : 0) + (f.reason ? 1 : 0)
+const STATUS_LABELS = {
+  OPEN: 'Ανοιχτές',
+  IN_PROGRESS: 'Σε εξέλιξη',
+  RESOLVED: 'Επιλυμένες',
+  DISMISSED: 'Απορριφθείσες',
+  ALL: 'Όλες',
 }
 
-const STATUS_TABS = [
-  { key: 'OPEN', label: 'Ανοιχτές', countField: 'openCount' },
-  { key: 'IN_PROGRESS', label: 'Σε εξέλιξη', countField: 'inProgressCount' },
-  { key: 'RESOLVED', label: 'Επιλυμένες', countField: 'resolvedCount' },
-  { key: 'DISMISSED', label: 'Απορριφθείσες', countField: 'dismissedCount' },
-  { key: 'ALL', label: 'Όλες', countField: null },
+function countActiveFilters(f) {
+  const statusOrMine = f.mineOnly ? 1 : f.status !== 'OPEN' ? 1 : 0
+  return statusOrMine + (f.courseId ? 1 : 0) + (f.reason ? 1 : 0)
+}
+
+const ACTION_GUIDE = [
+  {
+    icon: Hand,
+    label: 'Ανάληψη',
+    iconTone: 'bg-sky-50 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400 border-sky-200/80 dark:border-sky-800/70',
+    description: 'Κλειδώνει την αναφορά σε εσένα ώστε να μη δουλεύει ταυτόχρονα άλλος helper στην ίδια ερώτηση.',
+  },
+  {
+    icon: Undo2,
+    label: 'Αποδέσμευση',
+    iconTone: 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200/80 dark:border-slate-700',
+    description: 'Επιστρέφει την αναφορά στο ανοιχτό pool για να την αναλάβει άλλος.',
+  },
+  {
+    icon: Edit3,
+    label: 'Επεξεργασία Ερώτησης',
+    iconTone: 'bg-brand-50 dark:bg-brand-950/60 text-brand-600 dark:text-brand-400 border-brand-200/80 dark:border-brand-800/70',
+    description: 'Ανοίγει τη φόρμα διόρθωσης της ερώτησης (εκφώνηση, εικόνα, σωστές απαντήσεις).',
+  },
+  {
+    icon: PowerOff,
+    label: 'Απενεργοποίηση',
+    iconTone: 'bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 border-rose-200/80 dark:border-rose-900/70',
+    description: 'Αφαιρεί την ερώτηση από κουίζ και μελέτη (soft-delete). Δεν κλείνει την αναφορά — μετά πάτα «Επίλυση».',
+  },
+  {
+    icon: CheckCircle2,
+    label: 'Επίλυση',
+    iconTone: 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 border-emerald-200/80 dark:border-emerald-800/70',
+    description: 'Κλείνει την αναφορά αφού διορθώσεις ή απενεργοποιήσεις την ερώτηση. Μετράει στο badge Επιλυτής (εκτός από δικές σου αναφορές).',
+  },
+  {
+    icon: XCircle,
+    label: 'Απόρριψη',
+    iconTone: 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200/80 dark:border-slate-700',
+    description: 'Κλείνει μόνο την αναφορά χωρίς αλλαγή στην ερώτηση (όταν είναι ήδη σωστή). Δεν μετράει στο badge Επιλυτής.',
+  },
 ]
+
+const ICON_BTN =
+  'relative inline-flex items-center justify-center w-10 h-10 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-brand-400 dark:hover:border-brand-600 hover:text-brand-600 dark:hover:text-brand-400 disabled:opacity-60 transition-colors cursor-pointer'
 
 export default function ControlPanelReportsPage() {
   const { user } = useMe()
   const { data: courses = [] } = useCourses()
 
-  const [statusTab, setStatusTab] = useState('OPEN')
-  const [filters, setFilters] = useState(EMPTY_FILTERS)
+  const [filters, setFilters] = useState(DEFAULT_FILTERS)
   const [filterOpen, setFilterOpen] = useState(false)
-  const [draft, setDraft] = useState(EMPTY_FILTERS)
-  const [mineOnly, setMineOnly] = useState(false)
+  const [guideOpen, setGuideOpen] = useState(false)
+  const [draft, setDraft] = useState(DEFAULT_FILTERS)
   const [page, setPage] = useState(0)
 
   const [busyActionId, setBusyActionId] = useState(null)
@@ -58,10 +112,10 @@ export default function ControlPanelReportsPage() {
   const [deactivatingReport, setDeactivatingReport] = useState(null)
 
   const queryParams = {
-    status: statusTab === 'ALL' ? undefined : statusTab,
+    status: filters.status === 'ALL' ? undefined : filters.status,
     courseId: filters.courseId || undefined,
     reason: filters.reason || undefined,
-    mineOnly: mineOnly ? true : undefined,
+    mineOnly: filters.mineOnly ? true : undefined,
     page,
     size: PAGE_SIZE,
   }
@@ -76,26 +130,12 @@ export default function ControlPanelReportsPage() {
 
   const reports = reportsPage?.content ?? []
   const totalPages = reportsPage?.totalPages ?? 0
+  const totalElements = reportsPage?.totalElements ?? 0
 
   function stepBackIfLastOnPage() {
-    if (reports.length <= 1 && page > 0 && statusTab !== 'ALL') {
+    if (reports.length <= 1 && page > 0 && filters.status !== 'ALL') {
       setPage((p) => Math.max(0, p - 1))
     }
-  }
-
-  function handleTabChange(nextTab) {
-    setStatusTab(nextTab)
-    if (nextTab !== 'IN_PROGRESS') {
-      setMineOnly(false)
-    }
-    setPage(0)
-  }
-
-  function handleToggleMine() {
-    const next = !mineOnly
-    setMineOnly(next)
-    if (next) setStatusTab('IN_PROGRESS')
-    setPage(0)
   }
 
   function openFilters() {
@@ -110,12 +150,11 @@ export default function ControlPanelReportsPage() {
   }
 
   function resetDraftFilters() {
-    setDraft(EMPTY_FILTERS)
+    setDraft(DEFAULT_FILTERS)
   }
 
   function handleResetFilters() {
-    setFilters(EMPTY_FILTERS)
-    setMineOnly(false)
+    setFilters(DEFAULT_FILTERS)
     setPage(0)
   }
 
@@ -184,8 +223,15 @@ export default function ControlPanelReportsPage() {
 
   const activeFilterCount = countActiveFilters(filters)
   const draftFilterCount = countActiveFilters(draft)
-  const hasSecondaryFilters = activeFilterCount > 0 || mineOnly
   const refreshing = (isFetching || countsFetching) && !isPending
+  const selectedCourseName = filters.courseId
+    ? courses.find((c) => String(c.id) === String(filters.courseId))?.name
+    : null
+  const activeSummaryParts = [
+    filters.mineOnly ? 'Δικές μου' : STATUS_LABELS[filters.status] || 'Ανοιχτές',
+    selectedCourseName,
+    filters.reason ? getReasonMeta(filters.reason).label : null,
+  ].filter(Boolean)
 
   return (
     <div className="space-y-6 animate-fade-up">
@@ -201,38 +247,17 @@ export default function ControlPanelReportsPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          {counts && (
-            <button
-              type="button"
-              onClick={handleToggleMine}
-              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                mineOnly
-                  ? 'bg-sky-600 text-white border-sky-600 shadow-sm'
-                  : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-sky-400 dark:hover:border-sky-600'
-              }`}
-            >
-              <Hand className="w-3.5 h-3.5" />
-              <span>Δικές μου</span>
-              <span
-                className={`px-1.5 py-0.5 rounded-full text-[11px] tabular-nums ${
-                  mineOnly ? 'bg-white/20 text-white' : 'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300'
-                }`}
-              >
-                {counts.myClaimedCount}
-              </span>
-            </button>
-          )}
-
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={openFilters}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold text-slate-700 dark:text-slate-300 hover:border-brand-400 dark:hover:border-brand-600 hover:text-brand-700 dark:hover:text-brand-300 transition-colors cursor-pointer"
+            aria-label="Φίλτρα αναφορών"
+            title="Φίλτρα"
+            className={ICON_BTN}
           >
-            <SlidersHorizontal className="w-3.5 h-3.5" />
-            <span>Φίλτρα</span>
+            <SlidersHorizontal className="w-4 h-4" />
             {activeFilterCount > 0 && (
-              <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-brand-600 text-white text-[11px] font-bold tabular-nums">
+              <span className="absolute -top-1.5 -right-1.5 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-brand-600 text-white text-[10px] font-bold tabular-nums shadow-sm">
                 {activeFilterCount}
               </span>
             )}
@@ -242,56 +267,45 @@ export default function ControlPanelReportsPage() {
             type="button"
             onClick={handleRefresh}
             disabled={refreshing}
-            title="Ανανέωση λίστας αναφορών"
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:border-brand-400 dark:hover:border-brand-600 hover:text-brand-700 dark:hover:text-brand-300 disabled:opacity-60 transition-colors cursor-pointer"
+            aria-label="Ανανέωση αναφορών"
+            title="Ανανέωση"
+            className={ICON_BTN}
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-            <span className="hidden sm:inline">Ανανέωση</span>
+            <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setGuideOpen(true)}
+            aria-label="Οδηγός ενεργειών"
+            title="Οδηγός"
+            className={ICON_BTN}
+          >
+            <BookOpen className="w-4 h-4" />
           </button>
         </div>
       </div>
 
-      {/* Status Tabs */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-1.5">
-          {STATUS_TABS.map((tab) => {
-            const active = statusTab === tab.key
-            const badgeVal = tab.countField && counts ? counts[tab.countField] : null
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => handleTabChange(tab.key)}
-                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
-                  active
-                    ? 'bg-brand-600 text-white shadow-sm'
-                    : 'bg-slate-100/80 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 hover:bg-slate-200/80 dark:hover:bg-slate-800'
-                }`}
-              >
-                <span>{tab.label}</span>
-                {badgeVal != null && (
-                  <span
-                    className={`px-1.5 py-0.5 rounded-full text-[11px] font-bold tabular-nums leading-none ${
-                      active
-                        ? 'bg-white/20 text-white'
-                        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300'
-                    }`}
-                  >
-                    {badgeVal}
-                  </span>
-                )}
-              </button>
-            )
-          })}
+      {/* Minimal active-view summary line */}
+      <div className="flex items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-semibold text-slate-700 dark:text-slate-200">
+            {activeSummaryParts.join(' · ')}
+          </span>
+          {!isPending && (
+            <span className="tabular-nums">
+              ({totalElements} {totalElements === 1 ? 'αναφορά' : 'αναφορές'})
+            </span>
+          )}
         </div>
 
-        {hasSecondaryFilters && (
+        {activeFilterCount > 0 && (
           <button
             type="button"
             onClick={handleResetFilters}
-            className="text-xs font-medium text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
+            className="font-medium text-rose-600 dark:text-rose-400 hover:underline cursor-pointer shrink-0"
           >
-            Καθαρισμός φίλτρων
+            Επαναφορά
           </button>
         )}
       </div>
@@ -391,12 +405,55 @@ export default function ControlPanelReportsPage() {
         open={filterOpen}
         onClose={() => setFilterOpen(false)}
         courses={courses}
+        counts={counts}
         draft={draft}
         setDraft={setDraft}
         draftFilterCount={draftFilterCount}
         onReset={resetDraftFilters}
         onApply={applyFilters}
       />
+
+      {/* Action Guide Modal */}
+      <Modal
+        open={guideOpen}
+        onClose={() => setGuideOpen(false)}
+        title="Οδηγός ενεργειών αναφορών"
+        size="md"
+      >
+        <div className="px-6 py-5 space-y-4">
+          <p className="text-xs font-medium text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800 rounded-xl px-3.5 py-2.5">
+            Τυπική ροή: <span className="text-slate-700 dark:text-slate-200 font-semibold">Ανάληψη</span> →{' '}
+            <span className="text-slate-700 dark:text-slate-200 font-semibold">Επεξεργασία</span> ή{' '}
+            <span className="text-slate-700 dark:text-slate-200 font-semibold">Απενεργοποίηση</span> →{' '}
+            <span className="text-emerald-600 dark:text-emerald-400 font-semibold">Επίλυση</span>{' '}
+            (ή <span className="text-slate-700 dark:text-slate-200 font-semibold">Απόρριψη</span> αν δεν υπάρχει λάθος).
+          </p>
+
+          <ul className="divide-y divide-slate-100 dark:divide-slate-800/80">
+            {ACTION_GUIDE.map((item) => {
+              const Icon = item.icon
+              return (
+                <li key={item.label} className="flex items-start gap-3.5 py-3.5 first:pt-1 last:pb-1">
+                  <span
+                    className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 mt-0.5 ${item.iconTone}`}
+                    aria-hidden="true"
+                  >
+                    <Icon className="w-4 h-4" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                      {item.label}
+                    </p>
+                    <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed mt-0.5">
+                      {item.description}
+                    </p>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      </Modal>
 
       {/* Deactivate Question Confirm Modal */}
       <ConfirmModal
