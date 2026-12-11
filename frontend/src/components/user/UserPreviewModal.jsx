@@ -22,8 +22,23 @@ function MiniStat({ label, value }) {
   )
 }
 
+function getBackOrigin(pathname, search) {
+  const backTo = `${pathname}${search}`
+  if (pathname.startsWith('/leaderboard')) {
+    return { backTo, backLabel: t.public.back.leaderboard }
+  }
+  if (pathname.startsWith('/community')) {
+    return { backTo, backLabel: t.public.back.community }
+  }
+  if (pathname.startsWith('/courses')) {
+    return { backTo, backLabel: t.public.back.course }
+  }
+  return { backTo, backLabel: t.public.back.default }
+}
+
 function PreviewBody({ username, onClose }) {
   const { user: me } = useMe()
+  const { pathname, search } = useLocation()
   const { data: profile, isPending, notFound, error } = usePublicProfile(username)
 
   if (isPending) {
@@ -55,6 +70,7 @@ function PreviewBody({ username, onClose }) {
 
   const own = isSameUser(me, profile.username)
   const cohort = cohortLabel(profile.year)
+  const backState = getBackOrigin(pathname, search)
 
   return (
     <div className="p-6 space-y-5">
@@ -81,6 +97,7 @@ function PreviewBody({ username, onClose }) {
 
       <Link
         to={own ? '/profile' : profilePath(profile.username)}
+        state={backState}
         onClick={onClose}
         className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm shadow-lg shadow-brand-600/25 transition-all"
       >

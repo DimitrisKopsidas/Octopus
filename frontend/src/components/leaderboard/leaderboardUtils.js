@@ -1,47 +1,53 @@
-// Utility helpers for Leaderboard values formatting and user matching.
+// Utility helpers for Leaderboard values formatting, relative bars, and user matching.
 
 export function formatValue(tab, val) {
-  if (val == null || isNaN(val)) return "0";
-  const num = Number(val);
-  if (tab === "byCourse") {
-    return `${Math.round(num)}`;
+  if (val == null || Number.isNaN(Number(val))) return '0'
+  const num = Number(val)
+  if (tab === 'users' || tab === 'coursesAvg') {
+    return `${num.toFixed(1)}%`
   }
-  if (tab === "users" || tab === "coursesAvg") {
-    // Show percentage if backend returns > 10, otherwise format raw score
-    return num > 10 ? `${num.toFixed(1)}%` : num.toFixed(2);
+  if (tab === 'popularCourses') {
+    return `${Math.round(num)} κουίζ`
   }
-  if (tab === "popularCourses") {
-    return `${Math.round(num)} κουίζ`;
+  if (tab === 'helpers') {
+    const rounded = Math.round(num)
+    return `${rounded} ${rounded === 1 ? 'ερώτηση' : 'ερωτήσεις'}`
   }
-  if (tab === "helpers") {
-    return `${Math.round(num)} ερωτήσεις`;
+  return num.toString()
+}
+
+export function computeBarPercent(tab, val, maxVal) {
+  const num = Number(val)
+  if (!Number.isFinite(num) || num <= 0) return 0
+  if (tab === 'users' || tab === 'coursesAvg') {
+    return Math.min(100, Math.max(0, num))
   }
-  return num.toString();
+  if (!Number.isFinite(maxVal) || maxVal <= 0) return 0
+  return Math.min(100, Math.max(4, (num / maxVal) * 100))
 }
 
 export function isCurrentUserRow(row, user, tab) {
-  if (!user || !row?.name) return false;
-  const rName = row.name.toLowerCase().trim();
-  const uName = user.username?.toLowerCase().trim();
-  const dName = user.displayName?.toLowerCase().trim();
-  const pName = user.publicName?.toLowerCase().trim();
-  const discord = user.discordName?.toLowerCase().trim().replace(/^@/, "");
+  if (!user || !row) return false
+  const uName = user.username?.toLowerCase().trim()
 
-  // 1. In 'helpers' tab, backend returns u.username -> strict username matching
-  if (tab === "helpers") {
-    return Boolean(uName && rName === uName);
+  if (row.username && uName) {
+    return row.username.toLowerCase().trim() === uName
   }
 
-  // 2. In users / course tabs, backend returns display_name or formatted publicName
-  if (pName && rName === pName) return true;
-  if (dName && rName === dName) return true;
-  if (dName && rName.startsWith(`${dName} (`)) return true;
-  if (
-    discord &&
-    (rName.includes(`(${discord})`) || rName.includes(`(@${discord})`))
-  )
-    return true;
-  if (uName && rName === uName) return true;
+  if (!row.name) return false
+  const rName = row.name.toLowerCase().trim()
+  if (tab === 'helpers') {
+    return Boolean(uName && rName === uName)
+  }
 
-  return false;
+  const dName = user.displayName?.toLowerCase().trim()
+  const pName = user.publicName?.toLowerCase().trim()
+  const discord = user.discordName?.toLowerCase().trim().replace(/^@/, '')
+
+  if (pName && rName === pName) return true
+  if (dName && rName === dName) return true
+  if (discord && (rName === discord || rName === `@${discord}`)) return true
+  if (uName && rName === uName) return true
+
+  return false
 }

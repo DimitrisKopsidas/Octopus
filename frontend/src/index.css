@@ -194,6 +194,41 @@ html.dark *::-webkit-scrollbar-thumb:hover,
 }
 .animate-gold-glow { animation: goldGlow 2.4s ease-in-out infinite; }
 
+/* Leaderboard entrance choreography (podium pedestals, rows, score bars) */
+@keyframes podiumRise {
+  from { opacity: 0.15; transform: translateY(14px) scale(0.97); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+.animate-podium-rise {
+  animation: podiumRise 0.36s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes pedestalGrow {
+  from { opacity: 0.35; transform: scaleY(0.25); }
+  to   { opacity: 1; transform: scaleY(1); }
+}
+.animate-pedestal-grow {
+  transform-origin: bottom;
+  animation: pedestalGrow 0.38s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes rowEnter {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.animate-row-enter {
+  animation: rowEnter 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes barGrow {
+  from { transform: scaleX(0); }
+  to   { transform: scaleX(1); }
+}
+.animate-bar-grow {
+  transform-origin: left;
+  animation: barGrow 0.42s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
 /* Seamless horizontal marquee loop (content duplicated twice -> -50% wraps invisibly). */
 @keyframes marqueeLoop {
   from { transform: translateX(0); }
@@ -232,6 +267,10 @@ html.dark *::-webkit-scrollbar-thumb:hover,
   .animate-charge,
   .animate-ray-spin,
   .animate-gold-glow,
+  .animate-podium-rise,
+  .animate-pedestal-grow,
+  .animate-row-enter,
+  .animate-bar-grow,
   .animate-marquee,
   .animate-slide-progress {
     animation: none !important;

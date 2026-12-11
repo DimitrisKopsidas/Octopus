@@ -1,7 +1,6 @@
 import { useState, useMemo, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { BookOpen, Search, ChevronDown, Check, X } from 'lucide-react'
-import t from '../../content/leaderboard.json'
 
 function computeMenuPos(el) {
   if (!el) return null
@@ -25,18 +24,15 @@ function CourseSearchCombobox({
   courses,
   selectedCourseId,
   onSelectCourse,
-  coursesWithQuizzesSet = null,
   allowClear = false,
-  placeholder = t.courseSelect.placeholder,
+  placeholder = 'Διάλεξε ένα μάθημα...',
 }) {
   const [open, setOpen] = useState(false)
   const [menuPos, setMenuPos] = useState(null)
   const [search, setSearch] = useState('')
-  const [filterWithDataOnly, setFilterWithDataOnly] = useState(false)
   const containerRef = useRef(null)
   const triggerRef = useRef(null)
   const dropdownRef = useRef(null)
-  const hasQuizDataFeature = coursesWithQuizzesSet != null
 
   function toggleOpen() {
     if (open) {
@@ -84,18 +80,14 @@ function CourseSearchCombobox({
 
   const filteredCourses = useMemo(() => {
     const q = search.trim().toLowerCase()
-    return courses.filter((c) => {
-      const matchSearch =
-        !q ||
+    if (!q) return courses
+    return courses.filter(
+      (c) =>
         c.name.toLowerCase().includes(q) ||
         String(c.semester).includes(q) ||
-        `${c.semester}ο`.includes(q)
-
-      const matchData =
-        !hasQuizDataFeature || !filterWithDataOnly || coursesWithQuizzesSet.has(c.name)
-      return matchSearch && matchData
-    })
-  }, [courses, search, filterWithDataOnly, coursesWithQuizzesSet, hasQuizDataFeature])
+        `${c.semester}ο`.includes(q),
+    )
+  }, [courses, search])
 
   return (
     <div ref={containerRef} className="relative w-full">
@@ -115,13 +107,8 @@ function CourseSearchCombobox({
               {selectedCourse ? selectedCourse.name : placeholder}
             </p>
             {selectedCourse && (
-              <p className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-2 mt-0.5">
-                <span>{selectedCourse.semester}ο εξάμηνο</span>
-                {hasQuizDataFeature && coursesWithQuizzesSet.has(selectedCourse.name) && (
-                  <span className="text-amber-500 dark:text-amber-400 font-semibold text-[11px]">
-                    ★ Έχει δεδομένα
-                  </span>
-                )}
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                {selectedCourse.semester}ο εξάμηνο
               </p>
             )}
           </div>
@@ -174,7 +161,7 @@ function CourseSearchCombobox({
           className="z-[60] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden animate-fade-up"
         >
           {/* Search Header */}
-          <div className="p-3 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 space-y-2">
+          <div className="p-3 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60">
             <div className="relative">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
@@ -195,35 +182,6 @@ function CourseSearchCombobox({
                 </button>
               )}
             </div>
-
-            {/* Quick Filter Pills (leaderboard only) */}
-            {hasQuizDataFeature && (
-              <div className="flex items-center gap-1.5 pt-0.5">
-                <button
-                  type="button"
-                  onClick={() => setFilterWithDataOnly(false)}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                    !filterWithDataOnly
-                      ? 'bg-brand-600 text-white shadow-sm'
-                      : 'bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                  }`}
-                >
-                  Όλα ({courses.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setFilterWithDataOnly(true)}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center gap-1 ${
-                    filterWithDataOnly
-                      ? 'bg-amber-500 text-white shadow-sm'
-                      : 'bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                  }`}
-                >
-                  <span>★ Μόνο με δεδομένα</span>
-                  <span>({coursesWithQuizzesSet.size})</span>
-                </button>
-              </div>
-            )}
           </div>
 
           {/* Courses List with dark scrollbar */}
@@ -257,7 +215,6 @@ function CourseSearchCombobox({
             ) : (
               filteredCourses.map((c) => {
                 const isSelected = String(c.id) === String(selectedCourseId)
-                const hasQuizzes = hasQuizDataFeature && coursesWithQuizzesSet.has(c.name)
 
                 return (
                   <li key={c.id}>
@@ -280,14 +237,7 @@ function CourseSearchCombobox({
                         </p>
                       </div>
 
-                      <div className="flex items-center gap-2 shrink-0">
-                        {hasQuizzes && (
-                          <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 border border-amber-200/60 dark:border-amber-800/60">
-                            ★ Δεδομένα
-                          </span>
-                        )}
-                        {isSelected && <Check className="w-4 h-4 text-brand-600 dark:text-brand-400" />}
-                      </div>
+                      {isSelected && <Check className="w-4 h-4 shrink-0 text-brand-600 dark:text-brand-400" />}
                     </button>
                   </li>
                 )
