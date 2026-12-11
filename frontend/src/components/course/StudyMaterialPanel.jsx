@@ -44,6 +44,7 @@ function StudyMaterialPanel({ courseId, setSize }) {
   useEffect(() => {
     if (total === 0) return
     function onKey(e) {
+      if (document.querySelector('[role="dialog"]')) return
       const tag = e.target?.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA') return
       if (e.key === 'ArrowRight' && safePage < totalPages) goToPage(safePage + 1)

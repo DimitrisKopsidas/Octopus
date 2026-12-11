@@ -31,6 +31,11 @@ export const AUDIT_ACTIONS = [
   { value: 'COURSE_FAVORITE_TOGGLED', label: 'Αλλαγή αγαπημένου μαθήματος', tone: 'brand' },
   { value: 'COURSE_PASSED_TOGGLED', label: 'Αλλαγή περασμένου μαθήματος', tone: 'brand' },
   { value: 'COURSE_PROGRESS_UPDATED', label: 'Ενημέρωση προόδου μαθήματος', tone: 'warning' },
+  { value: 'QUESTION_REPORT_CREATED', label: 'Νέα αναφορά ερώτησης', tone: 'warning' },
+  { value: 'QUESTION_REPORT_CLAIMED', label: 'Ανάληψη αναφοράς', tone: 'brand' },
+  { value: 'QUESTION_REPORT_RELEASED', label: 'Αποδέσμευση αναφοράς', tone: 'neutral' },
+  { value: 'QUESTION_REPORT_RESOLVED', label: 'Επίλυση αναφοράς', tone: 'success' },
+  { value: 'QUESTION_REPORT_DISMISSED', label: 'Απόρριψη αναφοράς', tone: 'neutral' },
 ]
 
 const BY_VALUE = Object.fromEntries(AUDIT_ACTIONS.map((a) => [a.value, a]))
@@ -66,6 +71,7 @@ const RESOURCE_LABELS = {
   QUIZ_ATTEMPT: 'Προσπάθεια quiz',
   INVITE_CODE: 'Κωδικός πρόσκλησης',
   AUTH: 'Σύνδεση',
+  QUESTION_REPORT: 'Αναφορά ερώτησης',
 }
 
 export function resourceLabel(resourceType) {
@@ -77,6 +83,7 @@ export function resourceLabel(resourceType) {
  * null όταν δεν υπάρχει -- δεν φτιάχνουμε link που οδηγεί σε 404.
  */
 export function resourceHref(resourceType, resourceId) {
+  if (resourceType === 'QUESTION_REPORT') return '/control-panel/reports'
   if (!resourceId) return null
   if (resourceType === 'COURSE') return `/control-panel/courses/${resourceId}`
   return null

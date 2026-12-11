@@ -20,6 +20,7 @@ export async function checkAchievementsAfter(username, prevProfile) {
     await queryClient.invalidateQueries({ queryKey: qk.community.all })
     const freshProfile = await communityApi.getProfile(username)
     if (!freshProfile) return
+    queryClient.setQueryData(qk.community.profile(username), freshProfile)
 
     const oldBadges = prevProfile ? computeBadges(prevProfile) : []
     const newBadges = computeBadges(freshProfile)

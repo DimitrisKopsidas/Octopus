@@ -1,10 +1,10 @@
 // Helper & Admin Question Reports Pool page (/control-panel/reports).
 import { useState } from 'react'
-import { ChevronDown, Flag, Hand, RotateCcw } from 'lucide-react'
+import { Flag, Hand, RefreshCw, SlidersHorizontal } from 'lucide-react'
 import PanelNavigation from '../components/layout/PanelNavigation'
-import CourseSearchCombobox from '../components/leaderboard/CourseSearchCombobox'
 import QuestionForm from '../components/question/QuestionForm'
 import ReportCard from '../components/reports/ReportCard'
+import ReportsFilterModal from '../components/reports/ReportsFilterModal'
 import ResolveReportModal from '../components/reports/ResolveReportModal'
 import Modal from '../components/ui/Modal'
 import ConfirmModal from '../components/ui/ConfirmModal'
@@ -23,12 +23,15 @@ import {
 } from '../hooks/queries'
 import { extractErrorMessage } from '../lib/api'
 import { fetchCurrentProfile, checkAchievementsAfter } from '../lib/achievementCelebration'
-import { REPORT_REASONS } from '../lib/reportLabels'
 import { toast } from '../store/toastStore'
 import t from '../content/controlPanel.json'
 
-const OPTION_CLASS = 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100'
 const PAGE_SIZE = 15
+const EMPTY_FILTERS = { courseId: '', reason: '' }
+
+function countActiveFilters(f) {
+  return (f.courseId ? 1 : 0) + (f.reason ? 1 : 0)
+}
 
 const STATUS_TABS = [
   { key: 'OPEN', label: 'Ανοιχτές', countField: 'openCount' },
@@ -43,8 +46,9 @@ export default function ControlPanelReportsPage() {
   const { data: courses = [] } = useCourses()
 
   const [statusTab, setStatusTab] = useState('OPEN')
-  const [courseId, setCourseId] = useState('')
-  const [reason, setReason] = useState('')
+  const [filters, setFilters] = useState(EMPTY_FILTERS)
+  const [filterOpen, setFilterOpen] = useState(false)
+  const [draft, setDraft] = useState(EMPTY_FILTERS)
   const [mineOnly, setMineOnly] = useState(false)
   const [page, setPage] = useState(0)
 
@@ -55,15 +59,15 @@ export default function ControlPanelReportsPage() {
 
   const queryParams = {
     status: statusTab === 'ALL' ? undefined : statusTab,
-    courseId: courseId || undefined,
-    reason: reason || undefined,
+    courseId: filters.courseId || undefined,
+    reason: filters.reason || undefined,
     mineOnly: mineOnly ? true : undefined,
     page,
     size: PAGE_SIZE,
   }
 
-  const { counts } = useReportCounts()
-  const { data: reportsPage, isPending, error, refetch } = useQuestionReports(queryParams)
+  const { counts, refetch: refetchCounts, isFetching: countsFetching } = useReportCounts()
+  const { data: reportsPage, isPending, isFetching, error, refetch } = useQuestionReports(queryParams)
 
   const claimMutation = useClaimReport()
   const releaseMutation = useReleaseReport()
@@ -73,9 +77,15 @@ export default function ControlPanelReportsPage() {
   const reports = reportsPage?.content ?? []
   const totalPages = reportsPage?.totalPages ?? 0
 
+  function stepBackIfLastOnPage() {
+    if (reports.length <= 1 && page > 0 && statusTab !== 'ALL') {
+      setPage((p) => Math.max(0, p - 1))
+    }
+  }
+
   function handleTabChange(nextTab) {
     setStatusTab(nextTab)
-    if (nextTab === 'OPEN' || nextTab === 'RESOLVED' || nextTab === 'DISMISSED') {
+    if (nextTab !== 'IN_PROGRESS') {
       setMineOnly(false)
     }
     setPage(0)
@@ -88,17 +98,37 @@ export default function ControlPanelReportsPage() {
     setPage(0)
   }
 
+  function openFilters() {
+    setDraft(filters)
+    setFilterOpen(true)
+  }
+
+  function applyFilters() {
+    setFilters(draft)
+    setPage(0)
+    setFilterOpen(false)
+  }
+
+  function resetDraftFilters() {
+    setDraft(EMPTY_FILTERS)
+  }
+
   function handleResetFilters() {
-    setCourseId('')
-    setReason('')
+    setFilters(EMPTY_FILTERS)
     setMineOnly(false)
     setPage(0)
+  }
+
+  function handleRefresh() {
+    refetch()
+    refetchCounts()
   }
 
   async function handleClaim(report) {
     setBusyActionId(report.id)
     try {
       await claimMutation.mutateAsync(report.id)
+      stepBackIfLastOnPage()
       toast.success('Ανέλαβες την αναφορά.')
     } catch (err) {
       toast.error(extractErrorMessage(err, 'Αδυναμία ανάληψης αναφοράς.'))
@@ -111,6 +141,7 @@ export default function ControlPanelReportsPage() {
     setBusyActionId(report.id)
     try {
       await releaseMutation.mutateAsync(report.id)
+      stepBackIfLastOnPage()
       toast.info('Η αναφορά επέστρεψε στο ανοιχτό pool.')
     } catch (err) {
       toast.error(extractErrorMessage(err, 'Αδυναμία αποδέσμευσης αναφοράς.'))
@@ -127,6 +158,7 @@ export default function ControlPanelReportsPage() {
         reportId,
         payload: { status, resolutionNote, resolveAllForQuestion },
       })
+      stepBackIfLastOnPage()
       setResolveModal({ open: false, report: null, status: 'RESOLVED' })
       toast.success(status === 'RESOLVED' ? 'Η αναφορά σημειώθηκε ως επιλυμένη!' : 'Η αναφορά απορρίφθηκε.')
       if (status === 'RESOLVED' && user?.username) {
@@ -150,7 +182,10 @@ export default function ControlPanelReportsPage() {
     }
   }
 
-  const hasSecondaryFilters = Boolean(courseId || reason || mineOnly)
+  const activeFilterCount = countActiveFilters(filters)
+  const draftFilterCount = countActiveFilters(draft)
+  const hasSecondaryFilters = activeFilterCount > 0 || mineOnly
+  const refreshing = (isFetching || countsFetching) && !isPending
 
   return (
     <div className="space-y-6 animate-fade-up">
@@ -166,8 +201,8 @@ export default function ControlPanelReportsPage() {
           </p>
         </div>
 
-        {counts && (
-          <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {counts && (
             <button
               type="button"
               onClick={handleToggleMine}
@@ -187,12 +222,37 @@ export default function ControlPanelReportsPage() {
                 {counts.myClaimedCount}
               </span>
             </button>
-          </div>
-        )}
+          )}
+
+          <button
+            type="button"
+            onClick={openFilters}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold text-slate-700 dark:text-slate-300 hover:border-brand-400 dark:hover:border-brand-600 hover:text-brand-700 dark:hover:text-brand-300 transition-colors cursor-pointer"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <span>Φίλτρα</span>
+            {activeFilterCount > 0 && (
+              <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-brand-600 text-white text-[11px] font-bold tabular-nums">
+                {activeFilterCount}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleRefresh}
+            disabled={refreshing}
+            title="Ανανέωση λίστας αναφορών"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:border-brand-400 dark:hover:border-brand-600 hover:text-brand-700 dark:hover:text-brand-300 disabled:opacity-60 transition-colors cursor-pointer"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+            <span className="hidden sm:inline">Ανανέωση</span>
+          </button>
+        </div>
       </div>
 
-      {/* Status Tabs + Secondary Filters */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-4 shadow-sm">
+      {/* Status Tabs */}
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-1.5">
           {STATUS_TABS.map((tab) => {
             const active = statusTab === tab.key
@@ -225,55 +285,15 @@ export default function ControlPanelReportsPage() {
           })}
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
-          <div className="md:col-span-6">
-            <CourseSearchCombobox
-              courses={courses}
-              selectedCourseId={courseId}
-              onSelectCourse={(id) => {
-                setCourseId(id)
-                setPage(0)
-              }}
-              allowClear
-              placeholder="Φιλτράρισμα κατά μάθημα…"
-            />
-          </div>
-
-          <div className="md:col-span-4 relative">
-            <select
-              aria-label="Φίλτρο κατηγορίας αναφοράς"
-              value={reason}
-              onChange={(e) => {
-                setReason(e.target.value)
-                setPage(0)
-              }}
-              className="w-full appearance-none pl-4 pr-10 py-3 rounded-2xl bg-slate-50/80 dark:bg-slate-950/80 border border-slate-200 dark:border-slate-800 text-sm font-medium text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-brand-500 cursor-pointer"
-            >
-              <option value="" className={OPTION_CLASS}>
-                Όλοι οι λόγοι αναφοράς
-              </option>
-              {REPORT_REASONS.map((r) => (
-                <option key={r.value} value={r.value} className={OPTION_CLASS}>
-                  {r.label}
-                </option>
-              ))}
-            </select>
-            <ChevronDown className="w-4 h-4 text-slate-400 pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2" />
-          </div>
-
-          <div className="md:col-span-2 flex justify-end">
-            {hasSecondaryFilters && (
-              <button
-                type="button"
-                onClick={handleResetFilters}
-                className="w-full md:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>Καθαρισμός</span>
-              </button>
-            )}
-          </div>
-        </div>
+        {hasSecondaryFilters && (
+          <button
+            type="button"
+            onClick={handleResetFilters}
+            className="text-xs font-medium text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
+          >
+            Καθαρισμός φίλτρων
+          </button>
+        )}
       </div>
 
       {/* Reports List */}
@@ -294,8 +314,19 @@ export default function ControlPanelReportsPage() {
             {t.reportsPage.emptyTitle}
           </h2>
           <p className="text-sm text-slate-600 dark:text-slate-400 max-w-md mx-auto">
-            {t.reportsPage.emptyText}
+            {page > 0 && totalPages > 0
+              ? 'Δεν υπάρχουν άλλες αναφορές σε αυτή τη σελίδα.'
+              : t.reportsPage.emptyText}
           </p>
+          {page > 0 && totalPages > 0 && (
+            <button
+              type="button"
+              onClick={() => setPage(Math.max(0, totalPages - 1))}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold shadow-sm transition-colors cursor-pointer"
+            >
+              Μετάβαση στη σελίδα {totalPages}
+            </button>
+          )}
         </div>
       ) : (
         <div className="space-y-4">
@@ -353,6 +384,18 @@ export default function ControlPanelReportsPage() {
         targetStatus={resolveModal.status}
         submitting={resolveMutation.isPending}
         onConfirm={handleConfirmResolve}
+      />
+
+      {/* Reports Filter Modal */}
+      <ReportsFilterModal
+        open={filterOpen}
+        onClose={() => setFilterOpen(false)}
+        courses={courses}
+        draft={draft}
+        setDraft={setDraft}
+        draftFilterCount={draftFilterCount}
+        onReset={resetDraftFilters}
+        onApply={applyFilters}
       />
 
       {/* Deactivate Question Confirm Modal */}

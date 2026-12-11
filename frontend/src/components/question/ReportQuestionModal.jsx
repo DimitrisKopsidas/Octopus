@@ -31,9 +31,7 @@ function ReportQuestionForm({ onClose, questionId, questionTitle, attemptId = nu
       onSubmitted?.()
       onClose?.()
     } catch (err) {
-      const msg = extractErrorMessage(err, 'Αδυναμία αποστολής αναφοράς.')
-      setErrorMsg(msg)
-      toast.error(msg)
+      setErrorMsg(extractErrorMessage(err, 'Αδυναμία αποστολής αναφοράς.'))
     }
   }
 

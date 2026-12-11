@@ -19,8 +19,9 @@ export default function PanelNavigation({ activeTab }) {
   const currentPath = activeTab || location.pathname
 
   const isAdmin = user?.role === ROLE.ADMIN
+  const canViewReports = user?.role === ROLE.HELPER || isAdmin
   const isAdminSection = currentPath.startsWith('/admin-panel')
-  const { counts: reportCounts } = useReportCounts({ enabled: !isAdminSection })
+  const { counts: reportCounts } = useReportCounts({ enabled: !isAdminSection && canViewReports })
   const pendingReports = reportCounts?.pendingCount ?? 0
 
   // Control Panel sub-routes

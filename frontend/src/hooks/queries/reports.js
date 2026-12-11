@@ -13,6 +13,8 @@ export function useCreateQuestionReport() {
   })
 }
 
+const REPORTS_STALE_MS = 15_000
+
 export function useQuestionReports(params, { enabled = true } = {}) {
   const cleanParams = Object.fromEntries(
     Object.entries(params || {}).filter(([, v]) => v !== undefined && v !== null && v !== '')
@@ -21,6 +23,7 @@ export function useQuestionReports(params, { enabled = true } = {}) {
     queryKey: qk.reports.list(cleanParams),
     queryFn: () => reportsApi.list(cleanParams),
     enabled,
+    staleTime: REPORTS_STALE_MS,
   })
   return { ...q, error: q.error ? toMessage(q.error, 'Σφάλμα φόρτωσης αναφορών') : null }
 }
@@ -30,11 +33,20 @@ export function useReportCounts({ enabled = true } = {}) {
     queryKey: qk.reports.count(),
     queryFn: reportsApi.count,
     enabled,
+    staleTime: REPORTS_STALE_MS,
   })
   return {
     ...q,
     counts: q.data ?? null,
     error: q.error ? toMessage(q.error, 'Σφάλμα φόρτωσης μετρητών αναφορών') : null,
+  }
+}
+
+function invalidateOnConflict(qc) {
+  return (err) => {
+    if (err?.response?.status === 409) {
+      qc.invalidateQueries({ queryKey: qk.reports.all })
+    }
   }
 }
 
@@ -45,6 +57,7 @@ export function useClaimReport() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: qk.reports.all })
     },
+    onError: invalidateOnConflict(qc),
   })
 }
 
@@ -55,6 +68,7 @@ export function useReleaseReport() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: qk.reports.all })
     },
+    onError: invalidateOnConflict(qc),
   })
 }
 
@@ -68,5 +82,6 @@ export function useResolveReport() {
         qc.invalidateQueries({ queryKey: qk.community.all })
       }
     },
+    onError: invalidateOnConflict(qc),
   })
 }
