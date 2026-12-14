@@ -63,6 +63,9 @@ public class QuestionReport {
     @Column(name = "resolved_at")
     private Instant resolvedAt;
 
+    @Column(name = "reporter_seen_at")
+    private Instant reporterSeenAt;
+
     @PrePersist
     protected void onCreate() {
         if (created == null) {

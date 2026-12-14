@@ -102,6 +102,9 @@ export const qk = {
     all: ['reports'],
     list: (params) => ['reports', 'list', params],
     count: () => ['reports', 'count'],
+    mine: (params) => ['reports', 'mine', params],
+    myUnreadCount: () => ['reports', 'mine', 'unread-count'],
+    publicResolved: (params) => ['reports', 'resolved', params],
   },
 }
 

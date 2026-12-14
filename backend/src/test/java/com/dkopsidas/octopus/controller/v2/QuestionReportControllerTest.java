@@ -1,6 +1,9 @@
 package com.dkopsidas.octopus.controller.v2;
 
 import com.dkopsidas.octopus.domain.dto.v2.CreatedQuestionReportDto;
+import com.dkopsidas.octopus.domain.dto.v2.MyQuestionReportDto;
+import com.dkopsidas.octopus.domain.dto.v2.PublicResolvedReportDto;
+import com.dkopsidas.octopus.domain.dto.v2.UnreadReportCountDto;
 import com.dkopsidas.octopus.domain.entity.ReportReason;
 import com.dkopsidas.octopus.domain.entity.ReportStatus;
 import com.dkopsidas.octopus.domain.entity.User;
@@ -12,6 +15,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -53,6 +57,91 @@ class QuestionReportControllerTest {
 
         mockMvc.perform(get("/api/v2/reports"))
                 .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/api/v2/reports/mine"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/api/v2/reports/mine/unread-count"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(post("/api/v2/reports/mine/seen"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void publicResolvedReportsArePermitAllAndNeverLeakReporter() throws Exception {
+        UUID reportId = UUID.randomUUID();
+        PublicResolvedReportDto row = new PublicResolvedReportDto(
+                reportId,
+                ReportReason.WRONG_ANSWER,
+                "Η σωστή είναι η Β",
+                Instant.now(),
+                10L,
+                "Δίκτυα",
+                42L,
+                "Ποιο πρωτόκολλο;",
+                true,
+                "helper1",
+                "Helper One",
+                UserRole.HELPER,
+                Instant.now(),
+                "Διορθώθηκε η σωστή επιλογή"
+        );
+        when(reportService.listPublicResolvedReports(eq(10L), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(java.util.List.of(row)));
+
+        mockMvc.perform(get("/api/v2/reports/resolved?courseId=10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].id").value(reportId.toString()))
+                .andExpect(jsonPath("$.content[0].resolutionNote").value("Διορθώθηκε η σωστή επιλογή"))
+                .andExpect(jsonPath("$.content[0].reporterUsername").doesNotExist())
+                .andExpect(jsonPath("$.content[0].answers").doesNotExist());
+    }
+
+    @Test
+    void studentCanReadOwnReportsUnreadCountAndMarkSeen() throws Exception {
+        UUID studentId = UUID.randomUUID();
+        UUID reportId = UUID.randomUUID();
+        String studentBearer = bearer(studentId, "student_mine", UserRole.STUDENT);
+
+        MyQuestionReportDto row = new MyQuestionReportDto(
+                reportId,
+                ReportStatus.RESOLVED,
+                ReportReason.TYPO,
+                "Τυπογραφικό",
+                Instant.now(),
+                5L,
+                "Βάσεις",
+                12L,
+                "Τι είναι το ACID;",
+                true,
+                "helper1",
+                "Helper One",
+                UserRole.HELPER,
+                Instant.now(),
+                "Διορθώθηκε",
+                true
+        );
+        when(reportService.listMyReports(eq(studentId), eq(ReportStatus.RESOLVED), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(java.util.List.of(row)));
+        when(reportService.getMyUnreadCount(studentId)).thenReturn(new UnreadReportCountDto(3L));
+        when(reportService.markMyReportsSeen(studentId)).thenReturn(new UnreadReportCountDto(0L));
+
+        mockMvc.perform(get("/api/v2/reports/mine?status=RESOLVED")
+                        .header(HttpHeaders.AUTHORIZATION, studentBearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].unread").value(true))
+                .andExpect(jsonPath("$.content[0].resolutionNote").value("Διορθώθηκε"));
+
+        mockMvc.perform(get("/api/v2/reports/mine/unread-count")
+                        .header(HttpHeaders.AUTHORIZATION, studentBearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.unreadCount").value(3));
+
+        mockMvc.perform(post("/api/v2/reports/mine/seen")
+                        .header(HttpHeaders.AUTHORIZATION, studentBearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.unreadCount").value(0));
     }
 
     @Test

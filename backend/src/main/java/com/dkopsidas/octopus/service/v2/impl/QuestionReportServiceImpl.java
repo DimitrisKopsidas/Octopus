@@ -2,9 +2,12 @@ package com.dkopsidas.octopus.service.v2.impl;
 
 import com.dkopsidas.octopus.domain.dto.v2.CreateQuestionReportDto;
 import com.dkopsidas.octopus.domain.dto.v2.CreatedQuestionReportDto;
+import com.dkopsidas.octopus.domain.dto.v2.MyQuestionReportDto;
+import com.dkopsidas.octopus.domain.dto.v2.PublicResolvedReportDto;
 import com.dkopsidas.octopus.domain.dto.v2.QuestionReportDto;
 import com.dkopsidas.octopus.domain.dto.v2.ReportCountsDto;
 import com.dkopsidas.octopus.domain.dto.v2.ResolveQuestionReportDto;
+import com.dkopsidas.octopus.domain.dto.v2.UnreadReportCountDto;
 import com.dkopsidas.octopus.domain.entity.AuditAction;
 import com.dkopsidas.octopus.domain.entity.Question;
 import com.dkopsidas.octopus.domain.entity.QuestionReport;
@@ -47,6 +50,7 @@ import java.util.stream.Collectors;
 public class QuestionReportServiceImpl implements QuestionReportService {
 
     private static final Set<ReportStatus> ACTIVE_STATUSES = EnumSet.of(ReportStatus.OPEN, ReportStatus.IN_PROGRESS);
+    private static final Set<ReportStatus> CLOSED_STATUSES = EnumSet.of(ReportStatus.RESOLVED, ReportStatus.DISMISSED);
 
     private final QuestionReportRepository reportRepository;
     private final QuestionRepository questionRepository;
@@ -150,6 +154,38 @@ public class QuestionReportServiceImpl implements QuestionReportService {
             long self = ACTIVE_STATUSES.contains(r.getStatus()) ? 1L : 0L;
             return toDto(r, Math.max(0L, totalActive - self));
         });
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<MyQuestionReportDto> listMyReports(UUID reporterId, ReportStatus status, Pageable pageable) {
+        Page<QuestionReport> page = status == null
+                ? reportRepository.findByReporterId(reporterId, pageable)
+                : reportRepository.findByReporterIdAndStatus(reporterId, status, pageable);
+        return page.map(QuestionReportServiceImpl::toMyDto);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public UnreadReportCountDto getMyUnreadCount(UUID reporterId) {
+        long count = reportRepository.countByReporterIdAndStatusInAndReporterSeenAtIsNull(reporterId, CLOSED_STATUSES);
+        return new UnreadReportCountDto(count);
+    }
+
+    @Override
+    @Transactional
+    public UnreadReportCountDto markMyReportsSeen(UUID reporterId) {
+        reportRepository.markReporterSeen(reporterId, CLOSED_STATUSES, Instant.now());
+        return new UnreadReportCountDto(0L);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<PublicResolvedReportDto> listPublicResolvedReports(Long courseId, Pageable pageable) {
+        Page<QuestionReport> page = courseId == null
+                ? reportRepository.findByStatus(ReportStatus.RESOLVED, pageable)
+                : reportRepository.findByStatusAndQuestionCourseId(ReportStatus.RESOLVED, courseId, pageable);
+        return page.map(QuestionReportServiceImpl::toPublicResolvedDto);
     }
 
     @Override
@@ -310,6 +346,10 @@ public class QuestionReportServiceImpl implements QuestionReportService {
         report.setResolvedBy(resolver);
         report.setResolvedAt(now);
         report.setResolutionNote(note);
+        // Self-resolved reports should not create an unread badge for the same user.
+        if (report.getReporter() != null && resolver != null && resolver.getId().equals(report.getReporter().getId())) {
+            report.setReporterSeenAt(now);
+        }
         // Satisfy ck_question_reports_claimed constraint cleanly when closing claimed reports.
         report.setClaimedBy(null);
         report.setClaimedAt(null);
@@ -356,6 +396,51 @@ public class QuestionReportServiceImpl implements QuestionReportService {
                 claimer != null ? claimer.publicName() : null,
                 claimer != null ? claimer.getRole() : null,
                 r.getClaimedAt(),
+                activeUsername(resolver),
+                resolver != null ? resolver.publicName() : null,
+                resolver != null ? resolver.getRole() : null,
+                r.getResolvedAt(),
+                r.getResolutionNote()
+        );
+    }
+
+    private static MyQuestionReportDto toMyDto(QuestionReport r) {
+        Question q = r.getQuestion();
+        User resolver = r.getResolvedBy();
+        boolean unread = CLOSED_STATUSES.contains(r.getStatus()) && r.getReporterSeenAt() == null;
+        return new MyQuestionReportDto(
+                r.getId(),
+                r.getStatus(),
+                r.getReason(),
+                r.getComment(),
+                r.getCreated(),
+                q.getCourse().getId(),
+                q.getCourse().getName(),
+                q.getId(),
+                q.getTitle(),
+                Boolean.TRUE.equals(q.getIsActive()),
+                activeUsername(resolver),
+                resolver != null ? resolver.publicName() : null,
+                resolver != null ? resolver.getRole() : null,
+                r.getResolvedAt(),
+                r.getResolutionNote(),
+                unread
+        );
+    }
+
+    private static PublicResolvedReportDto toPublicResolvedDto(QuestionReport r) {
+        Question q = r.getQuestion();
+        User resolver = r.getResolvedBy();
+        return new PublicResolvedReportDto(
+                r.getId(),
+                r.getReason(),
+                r.getComment(),
+                r.getCreated(),
+                q.getCourse().getId(),
+                q.getCourse().getName(),
+                q.getId(),
+                q.getTitle(),
+                Boolean.TRUE.equals(q.getIsActive()),
                 activeUsername(resolver),
                 resolver != null ? resolver.publicName() : null,
                 resolver != null ? resolver.getRole() : null,

@@ -21,18 +21,7 @@ import QuestionImage from '../question/QuestionImage'
 import QuestionAuthor from '../question/QuestionAuthor'
 import { isAdmin } from '../../lib/roles'
 import { isSameUser } from '../../lib/profiles'
-import { getReasonMeta, getStatusMeta } from '../../lib/reportLabels'
-
-function formatTimestamp(iso) {
-  if (!iso) return ''
-  return new Date(iso).toLocaleString('el-GR', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
-}
+import { formatReportDate, getReasonMeta, getStatusMeta } from '../../lib/reportLabels'
 
 function ReportCard({
   report,
@@ -87,7 +76,7 @@ function ReportCard({
             </Link>
             <span className="inline-flex items-center gap-1 tabular-nums">
               <Clock className="w-3.5 h-3.5" />
-              <span>{formatTimestamp(report.created)}</span>
+              <span>{formatReportDate(report.created)}</span>
             </span>
           </div>
         </div>
@@ -191,7 +180,7 @@ function ReportCard({
                 <span>{report.status === 'RESOLVED' ? 'Επίλυση από:' : 'Απόρριψη από:'}</span>
                 <UserLink username={report.resolvedByUsername}>{report.resolvedByPublicName}</UserLink>
                 {report.resolvedAt && (
-                  <span className="text-slate-400">({formatTimestamp(report.resolvedAt)})</span>
+                  <span className="text-slate-400">({formatReportDate(report.resolvedAt)})</span>
                 )}
               </span>
             )}

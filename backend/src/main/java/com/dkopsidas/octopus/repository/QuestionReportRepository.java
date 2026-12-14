@@ -95,4 +95,35 @@ public interface QuestionReportRepository extends JpaRepository<QuestionReport, 
             GROUP BY question_id
             """, nativeQuery = true)
     List<ActiveQuestionCount> countActiveByQuestionIds(@Param("questionIds") Collection<Long> questionIds);
+
+    @EntityGraph(attributePaths = {"question", "question.course", "resolvedBy"})
+    Page<QuestionReport> findByReporterId(UUID reporterId, Pageable pageable);
+
+    @EntityGraph(attributePaths = {"question", "question.course", "resolvedBy"})
+    Page<QuestionReport> findByReporterIdAndStatus(UUID reporterId, ReportStatus status, Pageable pageable);
+
+    long countByReporterIdAndStatusInAndReporterSeenAtIsNull(
+            UUID reporterId,
+            Collection<ReportStatus> statuses
+    );
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            UPDATE QuestionReport r
+            SET r.reporterSeenAt = :now
+            WHERE r.reporter.id = :reporterId
+              AND r.status IN :statuses
+              AND r.reporterSeenAt IS NULL
+            """)
+    int markReporterSeen(
+            @Param("reporterId") UUID reporterId,
+            @Param("statuses") Collection<ReportStatus> statuses,
+            @Param("now") Instant now
+    );
+
+    @EntityGraph(attributePaths = {"question", "question.course", "resolvedBy"})
+    Page<QuestionReport> findByStatus(ReportStatus status, Pageable pageable);
+
+    @EntityGraph(attributePaths = {"question", "question.course", "resolvedBy"})
+    Page<QuestionReport> findByStatusAndQuestionCourseId(ReportStatus status, Long courseId, Pageable pageable);
 }

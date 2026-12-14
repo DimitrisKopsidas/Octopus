@@ -2,9 +2,12 @@ package com.dkopsidas.octopus.controller.v2;
 
 import com.dkopsidas.octopus.domain.dto.v2.CreateQuestionReportDto;
 import com.dkopsidas.octopus.domain.dto.v2.CreatedQuestionReportDto;
+import com.dkopsidas.octopus.domain.dto.v2.MyQuestionReportDto;
+import com.dkopsidas.octopus.domain.dto.v2.PublicResolvedReportDto;
 import com.dkopsidas.octopus.domain.dto.v2.QuestionReportDto;
 import com.dkopsidas.octopus.domain.dto.v2.ReportCountsDto;
 import com.dkopsidas.octopus.domain.dto.v2.ResolveQuestionReportDto;
+import com.dkopsidas.octopus.domain.dto.v2.UnreadReportCountDto;
 import com.dkopsidas.octopus.domain.entity.ReportReason;
 import com.dkopsidas.octopus.domain.entity.ReportStatus;
 import com.dkopsidas.octopus.service.v2.QuestionReportService;
@@ -33,6 +36,7 @@ public class QuestionReportController {
 
     private static final Set<String> ALLOWED_SORTS = Set.of("created", "resolvedAt", "claimedAt", "status", "reason");
     private static final Sort DEFAULT_SORT = Sort.by(Sort.Direction.DESC, "created");
+    private static final Sort DEFAULT_RESOLVED_SORT = Sort.by(Sort.Direction.DESC, "resolvedAt");
 
     private final QuestionReportService reportService;
 
@@ -46,6 +50,38 @@ public class QuestionReportController {
         return new ResponseEntity<>(reportService.createReport(questionId, dto, userId(jwt)), HttpStatus.CREATED);
     }
 
+    @PreAuthorize("isAuthenticated()")
+    @GetMapping(path = "/reports/mine")
+    public ResponseEntity<Page<MyQuestionReportDto>> listMyReports(
+            @RequestParam(required = false) ReportStatus status,
+            @AuthenticationPrincipal Jwt jwt,
+            @PageableDefault(size = 15, sort = "created", direction = Sort.Direction.DESC) Pageable pageable
+    ) {
+        return ResponseEntity.ok(reportService.listMyReports(
+                userId(jwt), status, sanitizePageable(pageable, DEFAULT_SORT)));
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @GetMapping(path = "/reports/mine/unread-count")
+    public ResponseEntity<UnreadReportCountDto> getMyUnreadCount(@AuthenticationPrincipal Jwt jwt) {
+        return ResponseEntity.ok(reportService.getMyUnreadCount(userId(jwt)));
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @PostMapping(path = "/reports/mine/seen")
+    public ResponseEntity<UnreadReportCountDto> markMyReportsSeen(@AuthenticationPrincipal Jwt jwt) {
+        return ResponseEntity.ok(reportService.markMyReportsSeen(userId(jwt)));
+    }
+
+    @GetMapping(path = "/reports/resolved")
+    public ResponseEntity<Page<PublicResolvedReportDto>> listPublicResolvedReports(
+            @RequestParam(required = false) Long courseId,
+            @PageableDefault(size = 6, sort = "resolvedAt", direction = Sort.Direction.DESC) Pageable pageable
+    ) {
+        return ResponseEntity.ok(reportService.listPublicResolvedReports(
+                courseId, sanitizePageable(pageable, DEFAULT_RESOLVED_SORT)));
+    }
+
     @PreAuthorize("hasAnyRole('HELPER','ADMIN')")
     @GetMapping(path = "/reports")
     public ResponseEntity<Page<QuestionReportDto>> listReports(
@@ -57,7 +93,7 @@ public class QuestionReportController {
             @PageableDefault(size = 20, sort = "created", direction = Sort.Direction.DESC) Pageable pageable
     ) {
         return ResponseEntity.ok(reportService.listReports(
-                status, courseId, reason, mineOnly, userId(jwt), sanitizePageable(pageable)));
+                status, courseId, reason, mineOnly, userId(jwt), sanitizePageable(pageable, DEFAULT_SORT)));
     }
 
     @PreAuthorize("hasAnyRole('HELPER','ADMIN')")
@@ -94,11 +130,11 @@ public class QuestionReportController {
         return ResponseEntity.ok(reportService.resolveReport(reportId, dto, userId(jwt)));
     }
 
-    private static Pageable sanitizePageable(Pageable pageable) {
+    private static Pageable sanitizePageable(Pageable pageable, Sort fallbackSort) {
         List<Sort.Order> safeOrders = pageable.getSort().stream()
                 .filter(o -> ALLOWED_SORTS.contains(o.getProperty()))
                 .toList();
-        Sort sort = safeOrders.isEmpty() ? DEFAULT_SORT : Sort.by(safeOrders);
+        Sort sort = safeOrders.isEmpty() ? fallbackSort : Sort.by(safeOrders);
         return PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort);
     }
 

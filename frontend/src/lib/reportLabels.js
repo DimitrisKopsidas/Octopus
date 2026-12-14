@@ -75,3 +75,14 @@ export function getReasonMeta(code) {
 export function getStatusMeta(status) {
   return REPORT_STATUSES[status] || REPORT_STATUSES.OPEN
 }
+
+export function formatReportDate(iso) {
+  if (!iso) return ''
+  return new Date(iso).toLocaleString('el-GR', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
