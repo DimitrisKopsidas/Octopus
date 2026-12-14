@@ -35,6 +35,7 @@ import Achievements from './pages/Achievements.jsx'
 import Settings from './pages/Settings.jsx'
 import Favorites from './pages/Favorites.jsx'
 import Quizzes from './pages/Quizzes.jsx'
+import MyReportsPage from './pages/MyReportsPage.jsx'
 import AttemptDetail from './pages/AttemptDetail.jsx'
 import Leaderboard from './pages/Leaderboard.jsx'
 import Info from './pages/Info.jsx'
@@ -91,6 +92,7 @@ createRoot(document.getElementById('root')).render(
           <Route path="/settings" element={<Settings />} />
           <Route path="/favorites" element={<Favorites />} />
           <Route path="/quizzes" element={<Quizzes />} />
+          <Route path="/my-reports" element={<MyReportsPage />} />
           <Route path="/quizzes/:attemptId" element={<AttemptDetail />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />

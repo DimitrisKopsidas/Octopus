@@ -41,17 +41,16 @@ import t from '../content/controlPanel.json'
 const PAGE_SIZE = 15
 const DEFAULT_FILTERS = { status: 'OPEN', courseId: '', reason: '', mineOnly: false }
 
-const STATUS_LABELS = {
-  OPEN: 'Ανοιχτές',
-  IN_PROGRESS: 'Σε εξέλιξη',
-  RESOLVED: 'Επιλυμένες',
-  DISMISSED: 'Απορριφθείσες',
-  ALL: 'Όλες',
-}
+const STATUS_TABS = [
+  { key: 'OPEN', label: 'Ανοιχτές', countField: 'openCount' },
+  { key: 'IN_PROGRESS', label: 'Σε εξέλιξη', countField: 'inProgressCount' },
+  { key: 'RESOLVED', label: 'Επιλυμένες', countField: 'resolvedCount' },
+  { key: 'DISMISSED', label: 'Απορριφθείσες', countField: 'dismissedCount' },
+  { key: 'ALL', label: 'Όλες', countField: null },
+]
 
-function countActiveFilters(f) {
-  const statusOrMine = f.mineOnly ? 1 : f.status !== 'OPEN' ? 1 : 0
-  return statusOrMine + (f.courseId ? 1 : 0) + (f.reason ? 1 : 0)
+function countModalFilters(f) {
+  return (f.courseId ? 1 : 0) + (f.reason ? 1 : 0)
 }
 
 const ACTION_GUIDE = [
@@ -138,23 +137,48 @@ export default function ControlPanelReportsPage() {
     }
   }
 
+  function handleTabChange(nextStatus) {
+    setFilters((prev) => ({
+      ...prev,
+      status: nextStatus,
+      mineOnly: nextStatus === 'IN_PROGRESS' ? prev.mineOnly : false,
+    }))
+    setPage(0)
+  }
+
+  function handleToggleMine() {
+    setFilters((prev) => {
+      const nextMine = !prev.mineOnly
+      return {
+        ...prev,
+        mineOnly: nextMine,
+        status: nextMine ? 'IN_PROGRESS' : prev.status,
+      }
+    })
+    setPage(0)
+  }
+
   function openFilters() {
     setDraft(filters)
     setFilterOpen(true)
   }
 
   function applyFilters() {
-    setFilters(draft)
+    setFilters((prev) => ({
+      ...prev,
+      courseId: draft.courseId,
+      reason: draft.reason,
+    }))
     setPage(0)
     setFilterOpen(false)
   }
 
   function resetDraftFilters() {
-    setDraft(DEFAULT_FILTERS)
+    setDraft((prev) => ({ ...prev, courseId: '', reason: '' }))
   }
 
   function handleResetFilters() {
-    setFilters(DEFAULT_FILTERS)
+    setFilters((prev) => ({ ...prev, courseId: '', reason: '', mineOnly: false }))
     setPage(0)
   }
 
@@ -221,14 +245,15 @@ export default function ControlPanelReportsPage() {
     }
   }
 
-  const activeFilterCount = countActiveFilters(filters)
-  const draftFilterCount = countActiveFilters(draft)
+  const activeFilterCount = countModalFilters(filters)
+  const draftFilterCount = countModalFilters(draft)
+  const hasSecondaryFilters = activeFilterCount > 0 || filters.mineOnly
   const refreshing = (isFetching || countsFetching) && !isPending
   const selectedCourseName = filters.courseId
     ? courses.find((c) => String(c.id) === String(filters.courseId))?.name
     : null
   const activeSummaryParts = [
-    filters.mineOnly ? 'Δικές μου' : STATUS_LABELS[filters.status] || 'Ανοιχτές',
+    filters.mineOnly ? 'Δικές μου αναλήψεις' : null,
     selectedCourseName,
     filters.reason ? getReasonMeta(filters.reason).label : null,
   ].filter(Boolean)
@@ -286,26 +311,90 @@ export default function ControlPanelReportsPage() {
         </div>
       </div>
 
-      {/* Minimal active-view summary line */}
+      {/* Workflow Status Tabs */}
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-2.5 shadow-sm flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Κατάσταση αναφορών">
+          {STATUS_TABS.map((tab) => {
+            const active = filters.status === tab.key && !filters.mineOnly
+            const badgeVal = tab.countField && counts ? counts[tab.countField] : null
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => handleTabChange(tab.key)}
+                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
+                  active
+                    ? 'bg-brand-600 text-white shadow-sm'
+                    : 'bg-slate-100/80 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 hover:bg-slate-200/80 dark:hover:bg-slate-800'
+                }`}
+              >
+                <span>{tab.label}</span>
+                {badgeVal != null && (
+                  <span
+                    className={`px-1.5 py-0.5 rounded-full text-[11px] font-bold tabular-nums leading-none ${
+                      active
+                        ? 'bg-white/20 text-white'
+                        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300'
+                    }`}
+                  >
+                    {badgeVal}
+                  </span>
+                )}
+              </button>
+            )
+          })}
+        </div>
+
+        {counts && (
+          <button
+            type="button"
+            onClick={handleToggleMine}
+            aria-pressed={filters.mineOnly}
+            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition-all cursor-pointer ${
+              filters.mineOnly
+                ? 'bg-sky-600 text-white border-sky-600 shadow-sm'
+                : 'bg-slate-50 dark:bg-slate-950/60 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-sky-400 dark:hover:border-sky-600'
+            }`}
+          >
+            <Hand className="w-3.5 h-3.5" />
+            <span>Δικές μου</span>
+            <span
+              className={`px-1.5 py-0.5 rounded-full text-[11px] font-bold tabular-nums leading-none ${
+                filters.mineOnly
+                  ? 'bg-white/20 text-white'
+                  : 'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300'
+              }`}
+            >
+              {counts.myClaimedCount}
+            </span>
+          </button>
+        )}
+      </div>
+
+      {/* Active secondary filters & total count */}
       <div className="flex items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-semibold text-slate-700 dark:text-slate-200">
-            {activeSummaryParts.join(' · ')}
-          </span>
+          {activeSummaryParts.length > 0 && (
+            <span className="font-semibold text-slate-700 dark:text-slate-200">
+              {activeSummaryParts.join(' · ')}
+            </span>
+          )}
           {!isPending && (
             <span className="tabular-nums">
-              ({totalElements} {totalElements === 1 ? 'αναφορά' : 'αναφορές'})
+              {totalElements} {totalElements === 1 ? 'αναφορά' : 'αναφορές'}
             </span>
           )}
         </div>
 
-        {activeFilterCount > 0 && (
+        {hasSecondaryFilters && (
           <button
             type="button"
             onClick={handleResetFilters}
             className="font-medium text-rose-600 dark:text-rose-400 hover:underline cursor-pointer shrink-0"
           >
-            Επαναφορά
+            Επαναφορά φίλτρων
           </button>
         )}
       </div>
@@ -405,7 +494,6 @@ export default function ControlPanelReportsPage() {
         open={filterOpen}
         onClose={() => setFilterOpen(false)}
         courses={courses}
-        counts={counts}
         draft={draft}
         setDraft={setDraft}
         draftFilterCount={draftFilterCount}

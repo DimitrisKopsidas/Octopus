@@ -3,8 +3,11 @@ package com.dkopsidas.octopus.service.v2;
 import com.dkopsidas.octopus.domain.dto.QuestionResponseDto;
 import com.dkopsidas.octopus.domain.dto.v2.CreateQuestionReportDto;
 import com.dkopsidas.octopus.domain.dto.v2.CreatedQuestionReportDto;
+import com.dkopsidas.octopus.domain.dto.v2.MyQuestionReportDto;
+import com.dkopsidas.octopus.domain.dto.v2.PublicResolvedReportDto;
 import com.dkopsidas.octopus.domain.dto.v2.QuestionReportDto;
 import com.dkopsidas.octopus.domain.dto.v2.ResolveQuestionReportDto;
+import com.dkopsidas.octopus.domain.dto.v2.UnreadReportCountDto;
 import com.dkopsidas.octopus.domain.entity.AuditAction;
 import com.dkopsidas.octopus.domain.entity.Course;
 import com.dkopsidas.octopus.domain.entity.ExamType;
@@ -30,6 +33,10 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -368,6 +375,70 @@ class QuestionReportServiceTest {
 
         assertEquals(ReportStatus.DISMISSED, dismissed.status());
         verify(badgeEvaluationService, never()).evaluateReportMilestones(any());
+    }
+
+    @Test
+    void resolveReport_autoMarksSeenWhenHelperResolvesOwnReport() {
+        UUID reportId = UUID.randomUUID();
+        UUID helperId = UUID.randomUUID();
+        User helper = user(helperId, "helper_self", UserRole.HELPER);
+        Question q = question(88L, true);
+
+        QuestionReport openReport = new QuestionReport();
+        openReport.setId(reportId);
+        openReport.setQuestion(q);
+        openReport.setReporter(helper);
+        openReport.setReason(ReportReason.TYPO);
+        openReport.setStatus(ReportStatus.OPEN);
+
+        when(userRepository.findById(helperId)).thenReturn(Optional.of(helper));
+        when(reportRepository.findForUpdateById(reportId)).thenReturn(Optional.of(openReport));
+        when(reportRepository.saveAllAndFlush(anyList())).thenAnswer(inv -> inv.getArgument(0));
+        when(reportRepository.countActiveByQuestionIds(List.of(88L))).thenReturn(List.of());
+        when(questionMapper.toDto(q)).thenReturn(questionDto(q));
+
+        service.resolveReport(reportId, new ResolveQuestionReportDto(ReportStatus.RESOLVED, "Fixed", false), helperId);
+        assertNotNull(openReport.getReporterSeenAt());
+    }
+
+    @Test
+    void listMyReports_and_publicResolvedReports_mapUnreadAndOmitReporter() {
+        UUID studentId = UUID.randomUUID();
+        User student = user(studentId, "stud", UserRole.STUDENT);
+        User helper = user(UUID.randomUUID(), "help", UserRole.HELPER);
+        Question q = question(99L, true);
+
+        QuestionReport closedUnseen = new QuestionReport();
+        closedUnseen.setId(UUID.randomUUID());
+        closedUnseen.setQuestion(q);
+        closedUnseen.setReporter(student);
+        closedUnseen.setReason(ReportReason.WRONG_ANSWER);
+        closedUnseen.setComment("Σχόλιο");
+        closedUnseen.setStatus(ReportStatus.RESOLVED);
+        closedUnseen.setResolvedBy(helper);
+        closedUnseen.setResolvedAt(Instant.now());
+        closedUnseen.setResolutionNote("Διορθώθηκε");
+        closedUnseen.setCreated(Instant.now());
+
+        Pageable p = PageRequest.of(0, 10);
+        when(reportRepository.findByReporterId(studentId, p)).thenReturn(new PageImpl<>(List.of(closedUnseen)));
+        when(reportRepository.findByStatus(ReportStatus.RESOLVED, p)).thenReturn(new PageImpl<>(List.of(closedUnseen)));
+        when(reportRepository.countByReporterIdAndStatusInAndReporterSeenAtIsNull(eq(studentId), anySet())).thenReturn(1L);
+
+        Page<MyQuestionReportDto> mine = service.listMyReports(studentId, null, p);
+        assertTrue(mine.getContent().getFirst().unread());
+        assertEquals("Διορθώθηκε", mine.getContent().getFirst().resolutionNote());
+
+        UnreadReportCountDto unread = service.getMyUnreadCount(studentId);
+        assertEquals(1L, unread.unreadCount());
+
+        UnreadReportCountDto afterSeen = service.markMyReportsSeen(studentId);
+        assertEquals(0L, afterSeen.unreadCount());
+        verify(reportRepository).markReporterSeen(eq(studentId), anySet(), any(Instant.class));
+
+        Page<PublicResolvedReportDto> pub = service.listPublicResolvedReports(null, p);
+        assertEquals(99L, pub.getContent().getFirst().questionId());
+        assertEquals("help", pub.getContent().getFirst().resolvedByUsername());
     }
 
     private static User user(UUID id, String username, UserRole role) {

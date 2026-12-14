@@ -15,10 +15,14 @@ export function useCreateQuestionReport() {
 
 const REPORTS_STALE_MS = 15_000
 
-export function useQuestionReports(params, { enabled = true } = {}) {
-  const cleanParams = Object.fromEntries(
+function cleanQueryParams(params) {
+  return Object.fromEntries(
     Object.entries(params || {}).filter(([, v]) => v !== undefined && v !== null && v !== '')
   )
+}
+
+export function useQuestionReports(params, { enabled = true } = {}) {
+  const cleanParams = cleanQueryParams(params)
   const q = useQuery({
     queryKey: qk.reports.list(cleanParams),
     queryFn: () => reportsApi.list(cleanParams),
@@ -26,6 +30,52 @@ export function useQuestionReports(params, { enabled = true } = {}) {
     staleTime: REPORTS_STALE_MS,
   })
   return { ...q, error: q.error ? toMessage(q.error, 'Σφάλμα φόρτωσης αναφορών') : null }
+}
+
+export function useMyReports(params, { enabled = true } = {}) {
+  const cleanParams = cleanQueryParams(params)
+  const q = useQuery({
+    queryKey: qk.reports.mine(cleanParams),
+    queryFn: () => reportsApi.listMine(cleanParams),
+    enabled,
+    staleTime: 0,
+    refetchOnMount: 'always',
+  })
+  return { ...q, error: q.error ? toMessage(q.error, 'Σφάλμα φόρτωσης των αναφορών σου') : null }
+}
+
+export function useMyUnreadReportsCount({ enabled = true } = {}) {
+  const q = useQuery({
+    queryKey: qk.reports.myUnreadCount(),
+    queryFn: reportsApi.myUnreadCount,
+    enabled,
+    staleTime: 60_000,
+  })
+  return {
+    ...q,
+    unreadCount: q.data?.unreadCount ?? 0,
+  }
+}
+
+export function useMarkMyReportsSeen() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: reportsApi.markMineSeen,
+    onSuccess: (data) => {
+      qc.setQueryData(qk.reports.myUnreadCount(), data ?? { unreadCount: 0 })
+    },
+  })
+}
+
+export function usePublicResolvedReports(params, { enabled = true } = {}) {
+  const cleanParams = cleanQueryParams(params)
+  const q = useQuery({
+    queryKey: qk.reports.publicResolved(cleanParams),
+    queryFn: () => reportsApi.listPublicResolved(cleanParams),
+    enabled,
+    staleTime: 60_000,
+  })
+  return { ...q, error: q.error ? toMessage(q.error, 'Σφάλμα φόρτωσης πρόσφατων διορθώσεων') : null }
 }
 
 export function useReportCounts({ enabled = true } = {}) {

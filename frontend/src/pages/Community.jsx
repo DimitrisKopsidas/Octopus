@@ -5,6 +5,7 @@
 import { useEffect, useMemo } from 'react'
 import CommunityHero from '../components/community/CommunityHero'
 import CommunityActivityFeed from '../components/community/CommunityActivityFeed'
+import CommunityResolvedReports from '../components/community/CommunityResolvedReports'
 import { CrewSection, CreatorsPanel, NewcomersPanel, JoinSection } from '../components/community/CommunitySections'
 import CommunitySearch from '../components/community/CommunitySearch'
 import { useCommunityMembers, useCommunityActivity } from '../hooks/queries'
@@ -44,6 +45,9 @@ function Community() {
 
       {/* Activity & Achievement Feed */}
       <CommunityActivityFeed events={activityEvents} isLoading={isActivityLoading} />
+
+      {/* Public Resolved Question Reports Board */}
+      <CommunityResolvedReports />
 
       <CrewSection />
       <JoinSection />
