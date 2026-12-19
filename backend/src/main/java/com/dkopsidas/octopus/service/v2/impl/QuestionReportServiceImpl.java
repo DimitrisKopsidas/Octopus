@@ -1,5 +1,8 @@
 package com.dkopsidas.octopus.service.v2.impl;
 
+import com.dkopsidas.octopus.domain.dto.v2.CourseFixesSeenDto;
+import com.dkopsidas.octopus.domain.dto.v2.CourseResolvedUpdateItemDto;
+import com.dkopsidas.octopus.domain.dto.v2.CourseResolvedUpdatesDto;
 import com.dkopsidas.octopus.domain.dto.v2.CreateQuestionReportDto;
 import com.dkopsidas.octopus.domain.dto.v2.CreatedQuestionReportDto;
 import com.dkopsidas.octopus.domain.dto.v2.MyQuestionReportDto;
@@ -17,9 +20,11 @@ import com.dkopsidas.octopus.domain.entity.ReportStatus;
 import com.dkopsidas.octopus.domain.entity.User;
 import com.dkopsidas.octopus.domain.entity.UserRole;
 import com.dkopsidas.octopus.mapper.QuestionMapper;
+import com.dkopsidas.octopus.repository.CourseRepository;
 import com.dkopsidas.octopus.repository.QuestionReportRepository;
 import com.dkopsidas.octopus.repository.QuestionRepository;
 import com.dkopsidas.octopus.repository.QuizAttemptRepository;
+import com.dkopsidas.octopus.repository.UserCourseReportSeenRepository;
 import com.dkopsidas.octopus.repository.UserRepository;
 import com.dkopsidas.octopus.security.audit.AuditEvent;
 import com.dkopsidas.octopus.service.BadgeEvaluationService;
@@ -29,6 +34,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
@@ -36,9 +42,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -51,11 +61,16 @@ public class QuestionReportServiceImpl implements QuestionReportService {
 
     private static final Set<ReportStatus> ACTIVE_STATUSES = EnumSet.of(ReportStatus.OPEN, ReportStatus.IN_PROGRESS);
     private static final Set<ReportStatus> CLOSED_STATUSES = EnumSet.of(ReportStatus.RESOLVED, ReportStatus.DISMISSED);
+    private static final Duration COURSE_UPDATES_WINDOW = Duration.ofDays(14);
+    private static final int COURSE_UPDATES_FETCH_LIMIT = 100;
+    private static final int COURSE_UPDATES_ITEM_LIMIT = 50;
 
     private final QuestionReportRepository reportRepository;
     private final QuestionRepository questionRepository;
     private final QuizAttemptRepository attemptRepository;
     private final UserRepository userRepository;
+    private final CourseRepository courseRepository;
+    private final UserCourseReportSeenRepository seenRepository;
     private final QuestionMapper questionMapper;
     private final BadgeEvaluationService badgeEvaluationService;
     private final ApplicationEventPublisher eventPublisher;
@@ -186,6 +201,83 @@ public class QuestionReportServiceImpl implements QuestionReportService {
                 ? reportRepository.findByStatus(ReportStatus.RESOLVED, pageable)
                 : reportRepository.findByStatusAndQuestionCourseId(ReportStatus.RESOLVED, courseId, pageable);
         return page.map(QuestionReportServiceImpl::toPublicResolvedDto);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public CourseResolvedUpdatesDto getCourseResolvedUpdates(Long courseId, UUID actorId) {
+        Instant windowStart = Instant.now().minus(COURSE_UPDATES_WINDOW);
+        Instant lastSeenAt = actorId == null
+                ? null
+                : seenRepository.findLastSeenAt(actorId, courseId).orElse(null);
+
+        List<QuestionReport> recentReports = reportRepository
+                .findByStatusAndQuestionCourseIdAndResolvedAtAfterOrderByResolvedAtDesc(
+                        ReportStatus.RESOLVED,
+                        courseId,
+                        windowStart,
+                        PageRequest.of(0, COURSE_UPDATES_FETCH_LIMIT)
+                );
+
+        List<Question> recentEdits = questionRepository
+                .findByCourseIdAndLastEditedAtAfterOrderByLastEditedAtDesc(
+                        courseId,
+                        windowStart,
+                        PageRequest.of(0, COURSE_UPDATES_ITEM_LIMIT)
+                );
+
+        // Merge resolved reports & direct question edits, keeping the newest event per question
+        // (on timestamp tie, prefer REPORT because it carries reason/comment/resolution context).
+        Map<Long, CourseResolvedUpdateItemDto> merged = new HashMap<>();
+        for (QuestionReport r : recentReports) {
+            CourseResolvedUpdateItemDto item = toCourseUpdateItemDto(r, lastSeenAt);
+            mergeCourseUpdate(merged, item);
+        }
+        for (Question q : recentEdits) {
+            if (q.getLastEditedAt() == null) continue;
+            CourseResolvedUpdateItemDto item = toDirectEditItemDto(q, lastSeenAt);
+            mergeCourseUpdate(merged, item);
+        }
+
+        List<CourseResolvedUpdateItemDto> items = merged.values().stream()
+                .sorted(Comparator.comparing(
+                        CourseResolvedUpdateItemDto::resolvedAt,
+                        Comparator.nullsLast(Comparator.reverseOrder())
+                ))
+                .limit(COURSE_UPDATES_ITEM_LIMIT)
+                .toList();
+        long unseenCount = items.stream().filter(CourseResolvedUpdateItemDto::unread).count();
+
+        return new CourseResolvedUpdatesDto(unseenCount, lastSeenAt, windowStart, items);
+    }
+
+    private static void mergeCourseUpdate(
+            Map<Long, CourseResolvedUpdateItemDto> target,
+            CourseResolvedUpdateItemDto candidate
+    ) {
+        CourseResolvedUpdateItemDto existing = target.get(candidate.questionId());
+        if (existing == null) {
+            target.put(candidate.questionId(), candidate);
+            return;
+        }
+        Instant existingAt = existing.resolvedAt();
+        Instant candidateAt = candidate.resolvedAt();
+        int cmp = Comparator.nullsFirst(Instant::compareTo).compare(candidateAt, existingAt);
+        if (cmp > 0 || (cmp == 0 && "REPORT".equals(candidate.source()) && !"REPORT".equals(existing.source()))) {
+            target.put(candidate.questionId(), candidate);
+        }
+    }
+
+    @Override
+    @Transactional
+    public CourseFixesSeenDto markCourseUpdatesSeen(Long courseId, UUID actorId) {
+        requireActiveUser(actorId);
+        if (!courseRepository.existsById(courseId)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Course not found");
+        }
+        Instant now = Instant.now();
+        seenRepository.upsertLastSeen(actorId, courseId, now);
+        return new CourseFixesSeenDto(now);
     }
 
     @Override
@@ -446,6 +538,66 @@ public class QuestionReportServiceImpl implements QuestionReportService {
                 resolver != null ? resolver.getRole() : null,
                 r.getResolvedAt(),
                 r.getResolutionNote()
+        );
+    }
+
+    private static CourseResolvedUpdateItemDto toCourseUpdateItemDto(QuestionReport r, Instant lastSeenAt) {
+        Question q = r.getQuestion();
+        User resolver = r.getResolvedBy();
+        boolean unread = lastSeenAt == null
+                || (r.getResolvedAt() != null && r.getResolvedAt().isAfter(lastSeenAt));
+        return new CourseResolvedUpdateItemDto(
+                r.getId(),
+                "REPORT",
+                null,
+                r.getReason(),
+                r.getComment(),
+                r.getCreated(),
+                q.getCourse().getId(),
+                q.getCourse().getName(),
+                q.getId(),
+                q.getTitle(),
+                Boolean.TRUE.equals(q.getIsActive()),
+                activeUsername(resolver),
+                resolver != null ? resolver.publicName() : null,
+                resolver != null ? resolver.getRole() : null,
+                r.getResolvedAt(),
+                r.getResolutionNote(),
+                unread
+        );
+    }
+
+    private static CourseResolvedUpdateItemDto toDirectEditItemDto(Question q, Instant lastSeenAt) {
+        User editor = q.getLastEditedBy();
+        Instant editedAt = q.getLastEditedAt();
+        boolean unread = lastSeenAt == null || (editedAt != null && editedAt.isAfter(lastSeenAt));
+        UUID syntheticId = UUID.nameUUIDFromBytes(
+                ("q-edit:" + q.getId() + ":" + editedAt).getBytes(StandardCharsets.UTF_8)
+        );
+        String changeType = q.getLastChangeType() != null ? q.getLastChangeType() : "UPDATED";
+        String note = q.getLastChangeNote() != null
+                ? q.getLastChangeNote()
+                : ("ANSWER_CHANGED".equals(changeType)
+                        ? "Άλλαξε η σωστή απάντηση."
+                        : "Ενημερώθηκε η εκφώνηση ή οι επιλογές της ερώτησης.");
+        return new CourseResolvedUpdateItemDto(
+                syntheticId,
+                "DIRECT_EDIT",
+                changeType,
+                null,
+                null,
+                editedAt,
+                q.getCourse().getId(),
+                q.getCourse().getName(),
+                q.getId(),
+                q.getTitle(),
+                Boolean.TRUE.equals(q.getIsActive()),
+                activeUsername(editor),
+                editor != null ? editor.publicName() : null,
+                editor != null ? editor.getRole() : null,
+                editedAt,
+                note,
+                unread
         );
     }
 

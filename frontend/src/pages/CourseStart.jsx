@@ -1,6 +1,7 @@
 // Course landing page: 3-step journey (study/systematic/sandbox). Logic in useCourseStart. Route: /courses/:courseId/start
-import { useParams } from 'react-router-dom'
+import { useLocation, useParams } from 'react-router-dom'
 import { GraduationCap, CheckCircle2 } from 'lucide-react'
+import { buildBackTo } from '../lib/courseFilterParams'
 import { useCourseStart } from '../hooks/useCourseStart'
 import { useMe, useCourseProgress, useToggleFavoriteCourse, useTogglePassedCourse, useCourseAttemptsCount } from '../hooks/queries'
 import { toast } from '../store/toastStore'
@@ -9,6 +10,7 @@ import CourseStartSkeleton from '../components/course/CourseStartSkeleton'
 import CourseInfoCard from '../components/course/CourseInfoCard'
 import CourseToggleButton from '../components/course/CourseToggleButton'
 import TipsCard from '../components/course/TipsCard'
+import CourseFixesAnnouncement from '../components/course/CourseFixesAnnouncement'
 import ErrorState from '../components/ui/ErrorState'
 import JourneyHero from '../components/course/JourneyHero'
 import SystematicStudyPanel from '../components/course/SystematicStudyPanel'
@@ -19,6 +21,8 @@ import t from '../content/courseStart.json'
 
 function CourseStart() {
   const { courseId } = useParams()
+  const location = useLocation()
+  const backTo = buildBackTo('/courses', location.state?.fromSearch)
   const { user } = useMe()
   const { progress } = useCourseProgress(courseId)
   const attemptsCount = useCourseAttemptsCount(courseId)
@@ -59,7 +63,7 @@ function CourseStart() {
   return (
     <div>
       <div className="mb-6">
-        <BackButton to="/courses" label={t.backLabel} />
+        <BackButton to={backTo} label={t.backLabel} />
       </div>
 
       <div className="mb-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -116,6 +120,7 @@ function CourseStart() {
 
       {!loading && !error && totalCourseQuestions > 0 && (
         <>
+          <CourseFixesAnnouncement key={courseId} courseId={courseId} />
           <JourneyHero activeTab={activeTab} onSelect={setActiveTab} />
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-start">

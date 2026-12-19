@@ -57,6 +57,19 @@ public class Question {
     @Column(name = "updated", nullable = false)
     private Instant updated;
 
+    @Column(name = "last_edited_at")
+    private Instant lastEditedAt;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "last_edited_by")
+    private User lastEditedBy;
+
+    @Column(name = "last_change_type", length = 32)
+    private String lastChangeType;
+
+    @Column(name = "last_change_note", length = 500)
+    private String lastChangeNote;
+
     /**
      * Same lifecycle callbacks as {@link User}, so the two entities stop doing
      * the same job in two different ways.

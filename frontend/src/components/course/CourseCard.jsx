@@ -1,5 +1,5 @@
 // Course card in the Courses grid matching custom design system. Used by Courses page.
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { GraduationCap, CheckCircle2, BookOpen, History } from 'lucide-react'
 import CourseToggleButton from './CourseToggleButton'
 import { useMe, useToggleFavoriteCourse, useTogglePassedCourse } from '../../hooks/queries'
@@ -18,6 +18,7 @@ function CourseCard({
   isPassedLoading: isPassLoadingProp,
 }) {
   const { user } = useMe()
+  const location = useLocation()
   const localToggleFavorite = useToggleFavoriteCourse()
   const localTogglePassed = useTogglePassedCourse()
 
@@ -165,6 +166,7 @@ function CourseCard({
   return (
     <Link
       to={`/courses/${course.id}/start`}
+      state={location.pathname === '/courses' && location.search ? { fromSearch: location.search } : undefined}
       className={`group relative overflow-hidden bg-white dark:bg-slate-900 rounded-2xl p-6 pt-7 border shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 ${
         isPassed
           ? 'border-emerald-200/70 dark:border-emerald-900/40 hover:border-emerald-300 dark:hover:border-emerald-800/70 opacity-90'

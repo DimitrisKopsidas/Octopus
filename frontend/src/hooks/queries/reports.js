@@ -78,6 +78,35 @@ export function usePublicResolvedReports(params, { enabled = true } = {}) {
   return { ...q, error: q.error ? toMessage(q.error, 'Σφάλμα φόρτωσης πρόσφατων διορθώσεων') : null }
 }
 
+export function useCourseResolvedUpdates(courseId, userKey = 'guest', { enabled = true } = {}) {
+  const q = useQuery({
+    queryKey: qk.reports.courseUpdates(courseId, userKey),
+    queryFn: () => reportsApi.courseUpdates(courseId),
+    enabled: enabled && Boolean(courseId),
+    staleTime: 0,
+    refetchOnMount: 'always',
+  })
+  return { ...q, error: q.error ? toMessage(q.error, 'Σφάλμα φόρτωσης διορθώσεων μαθήματος') : null }
+}
+
+export function useMarkCourseUpdatesSeen(userKey = 'guest') {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (courseId) => reportsApi.markCourseUpdatesSeen(courseId),
+    onSuccess: (data, courseId) => {
+      qc.setQueryData(qk.reports.courseUpdates(courseId, userKey), (prev) => {
+        if (!prev) return prev
+        return {
+          ...prev,
+          unseenCount: 0,
+          lastSeenAt: data?.lastSeenAt ?? new Date().toISOString(),
+          items: (prev.items ?? []).map((item) => ({ ...item, unread: false })),
+        }
+      })
+    },
+  })
+}
+
 export function useReportCounts({ enabled = true } = {}) {
   const q = useQuery({
     queryKey: qk.reports.count(),

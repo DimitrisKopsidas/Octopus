@@ -126,4 +126,12 @@ public interface QuestionReportRepository extends JpaRepository<QuestionReport, 
 
     @EntityGraph(attributePaths = {"question", "question.course", "resolvedBy"})
     Page<QuestionReport> findByStatusAndQuestionCourseId(ReportStatus status, Long courseId, Pageable pageable);
+
+    @EntityGraph(attributePaths = {"question", "question.course", "resolvedBy"})
+    List<QuestionReport> findByStatusAndQuestionCourseIdAndResolvedAtAfterOrderByResolvedAtDesc(
+            ReportStatus status,
+            Long courseId,
+            Instant since,
+            Pageable pageable
+    );
 }

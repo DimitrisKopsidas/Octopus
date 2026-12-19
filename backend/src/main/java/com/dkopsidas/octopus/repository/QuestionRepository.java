@@ -3,11 +3,13 @@ package com.dkopsidas.octopus.repository;
 import com.dkopsidas.octopus.domain.dto.LeaderboardRowDto;
 import com.dkopsidas.octopus.domain.entity.Question;
 import com.dkopsidas.octopus.domain.entity.ExamType;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -21,6 +23,13 @@ public interface QuestionRepository extends JpaRepository<Question, Long> {
      */
     @EntityGraph(attributePaths = "answers")
     List<Question> findAllByCourseIdAndIsActiveTrue(Long courseId);
+
+    @EntityGraph(attributePaths = {"course", "lastEditedBy"})
+    List<Question> findByCourseIdAndLastEditedAtAfterOrderByLastEditedAtDesc(
+            Long courseId,
+            Instant since,
+            Pageable pageable
+    );
 
     Long countByCourseIdAndIsActiveTrue(Long courseId);
 

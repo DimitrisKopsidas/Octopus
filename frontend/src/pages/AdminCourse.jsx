@@ -1,7 +1,8 @@
 // Admin page for one course: question list + create/edit/delete + settings modals. Route: /admin/courses/:courseId
 import { useMemo, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { useLocation, useParams } from 'react-router-dom'
 import { extractErrorMessage } from '../lib/api'
+import { buildBackTo } from '../lib/courseFilterParams'
 import { useCourse, useCourseQuestions, useCourseQuizzes, useDeleteQuestion } from '../hooks/queries'
 import Modal from '../components/ui/Modal'
 import ConfirmModal from '../components/ui/ConfirmModal'
@@ -18,6 +19,8 @@ import t from '../content/adminCourse.json'
 
 function AdminCourse() {
   const { courseId } = useParams()
+  const location = useLocation()
+  const backTo = buildBackTo('/control-panel/courses', location.state?.fromSearch)
 
   const { course } = useCourse(courseId, t.errorFallback)
   const {
@@ -74,7 +77,7 @@ function AdminCourse() {
   return (
     <div>
       <div className="mb-6">
-        <BackButton to="/control-panel/courses" label={t.backLabel} />
+        <BackButton to={backTo} label={t.backLabel} />
       </div>
 
       <div className="mb-8 flex items-start justify-between gap-4 flex-wrap">
