@@ -1,5 +1,7 @@
 package com.dkopsidas.octopus.controller.v2;
 
+import com.dkopsidas.octopus.domain.dto.v2.CourseFixesSeenDto;
+import com.dkopsidas.octopus.domain.dto.v2.CourseResolvedUpdatesDto;
 import com.dkopsidas.octopus.domain.dto.v2.CreateQuestionReportDto;
 import com.dkopsidas.octopus.domain.dto.v2.CreatedQuestionReportDto;
 import com.dkopsidas.octopus.domain.dto.v2.MyQuestionReportDto;
@@ -80,6 +82,24 @@ public class QuestionReportController {
     ) {
         return ResponseEntity.ok(reportService.listPublicResolvedReports(
                 courseId, sanitizePageable(pageable, DEFAULT_RESOLVED_SORT)));
+    }
+
+    @GetMapping(path = "/reports/courses/{courseId}/updates")
+    public ResponseEntity<CourseResolvedUpdatesDto> getCourseResolvedUpdates(
+            @PathVariable Long courseId,
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        UUID actorId = jwt != null ? userId(jwt) : null;
+        return ResponseEntity.ok(reportService.getCourseResolvedUpdates(courseId, actorId));
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @PostMapping(path = "/reports/courses/{courseId}/updates/seen")
+    public ResponseEntity<CourseFixesSeenDto> markCourseUpdatesSeen(
+            @PathVariable Long courseId,
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        return ResponseEntity.ok(reportService.markCourseUpdatesSeen(courseId, userId(jwt)));
     }
 
     @PreAuthorize("hasAnyRole('HELPER','ADMIN')")

@@ -1,5 +1,7 @@
 package com.dkopsidas.octopus.service.v2;
 
+import com.dkopsidas.octopus.domain.dto.v2.CourseFixesSeenDto;
+import com.dkopsidas.octopus.domain.dto.v2.CourseResolvedUpdatesDto;
 import com.dkopsidas.octopus.domain.dto.v2.CreateQuestionReportDto;
 import com.dkopsidas.octopus.domain.dto.v2.CreatedQuestionReportDto;
 import com.dkopsidas.octopus.domain.dto.v2.MyQuestionReportDto;
@@ -35,6 +37,10 @@ public interface QuestionReportService {
     UnreadReportCountDto markMyReportsSeen(UUID reporterId);
 
     Page<PublicResolvedReportDto> listPublicResolvedReports(Long courseId, Pageable pageable);
+
+    CourseResolvedUpdatesDto getCourseResolvedUpdates(Long courseId, UUID actorId);
+
+    CourseFixesSeenDto markCourseUpdatesSeen(Long courseId, UUID actorId);
 
     ReportCountsDto getCounts(UUID actorId);
 

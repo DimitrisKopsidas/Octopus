@@ -34,12 +34,15 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * Transactional at class level on purpose. spring.jpa.open-in-view is disabled,
@@ -192,6 +195,14 @@ public class QuestionServiceImpl implements QuestionService {
         return new ImportQuestionsResponseDto(saved.size(), skipped.size(), skipped);
     }
 
+    private User currentUserRefOrNull() {
+        var auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.getPrincipal() instanceof Jwt jwt && jwt.getSubject() != null) {
+            return userRepository.getReferenceById(UUID.fromString(jwt.getSubject()));
+        }
+        return null;
+    }
+
     private String normalise(String title) {
         return title == null ? "" : title.trim().toLowerCase();
     }
@@ -215,11 +226,54 @@ public class QuestionServiceImpl implements QuestionService {
 
         checkCorrectAnswerCount(questionFromDto);
 
+        String oldTitle = question.getTitle() == null ? "" : question.getTitle().trim();
+        String newTitle = questionFromDto.getTitle() == null ? "" : questionFromDto.getTitle().trim();
+        String oldImageUrl = question.getImageUrl();
+        String newImageUrl = questionFromDto.getImageUrl();
+        ExamType oldExamType = question.getExamType();
+        ExamType newExamType = updateRequest.examType() != null ? updateRequest.examType() : oldExamType;
+
+        List<Answer> oldActive = question.getActiveAnswers();
+        List<Answer> newAnswers = questionFromDto.getAnswers();
+        Set<String> oldCorrectSet = oldActive.stream()
+                .filter(Answer::getIsCorrect)
+                .map(a -> normalise(a.getTitle()))
+                .collect(Collectors.toSet());
+        Set<String> newCorrectSet = newAnswers.stream()
+                .filter(Answer::getIsCorrect)
+                .map(a -> normalise(a.getTitle()))
+                .collect(Collectors.toSet());
+        Set<String> oldAllSet = oldActive.stream()
+                .map(a -> normalise(a.getTitle()) + "|" + a.getIsCorrect())
+                .collect(Collectors.toSet());
+        Set<String> newAllSet = newAnswers.stream()
+                .map(a -> normalise(a.getTitle()) + "|" + a.getIsCorrect())
+                .collect(Collectors.toSet());
+
+        boolean correctChanged = !oldCorrectSet.equals(newCorrectSet);
+        boolean anyChanged = correctChanged
+                || !Objects.equals(oldTitle, newTitle)
+                || !Objects.equals(oldImageUrl, newImageUrl)
+                || !Objects.equals(oldExamType, newExamType)
+                || !oldAllSet.equals(newAllSet);
+
         question.setTitle(questionFromDto.getTitle());
         question.setImageUrl(questionFromDto.getImageUrl());
-        question.replaceAnswers(questionFromDto.getAnswers());
+        question.replaceAnswers(newAnswers);
         if (updateRequest.examType() != null) {
             question.setExamType(updateRequest.examType());
+        }
+
+        if (anyChanged) {
+            question.setLastEditedAt(Instant.now());
+            question.setLastEditedBy(currentUserRefOrNull());
+            if (correctChanged) {
+                question.setLastChangeType("ANSWER_CHANGED");
+                question.setLastChangeNote("Άλλαξε η σωστή απάντηση.");
+            } else {
+                question.setLastChangeType("UPDATED");
+                question.setLastChangeNote("Ενημερώθηκε η εκφώνηση ή οι επιλογές της ερώτησης.");
+            }
         }
 
         Question saved = questionRepository.save(question);

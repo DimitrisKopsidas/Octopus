@@ -105,6 +105,7 @@ export const qk = {
     mine: (params) => ['reports', 'mine', params],
     myUnreadCount: () => ['reports', 'mine', 'unread-count'],
     publicResolved: (params) => ['reports', 'resolved', params],
+    courseUpdates: (courseId, userKey = 'guest') => ['reports', 'course-updates', String(courseId), userKey],
   },
 }
 

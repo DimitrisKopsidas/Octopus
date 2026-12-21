@@ -130,6 +130,7 @@ public class SecurityConfig {
                                 "/api/v2/attempts/count",
                                 "/api/v2/courses/*/attempts/count",
                                 "/api/v2/reports/resolved",
+                                "/api/v2/reports/courses/*/updates",
                                 "/api/v1/leaderboard/**"
                         ).permitAll()
                         .requestMatchers("/error").permitAll()

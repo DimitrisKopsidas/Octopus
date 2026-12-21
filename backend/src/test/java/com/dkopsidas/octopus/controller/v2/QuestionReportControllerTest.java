@@ -1,5 +1,8 @@
 package com.dkopsidas.octopus.controller.v2;
 
+import com.dkopsidas.octopus.domain.dto.v2.CourseFixesSeenDto;
+import com.dkopsidas.octopus.domain.dto.v2.CourseResolvedUpdateItemDto;
+import com.dkopsidas.octopus.domain.dto.v2.CourseResolvedUpdatesDto;
 import com.dkopsidas.octopus.domain.dto.v2.CreatedQuestionReportDto;
 import com.dkopsidas.octopus.domain.dto.v2.MyQuestionReportDto;
 import com.dkopsidas.octopus.domain.dto.v2.PublicResolvedReportDto;
@@ -66,6 +69,57 @@ class QuestionReportControllerTest {
 
         mockMvc.perform(post("/api/v2/reports/mine/seen"))
                 .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(post("/api/v2/reports/courses/10/updates/seen"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void courseResolvedUpdatesArePermitAllAndSeenRequiresAuth() throws Exception {
+        UUID reportId = UUID.randomUUID();
+        Instant now = Instant.now();
+        CourseResolvedUpdateItemDto item = new CourseResolvedUpdateItemDto(
+                reportId,
+                "REPORT",
+                null,
+                ReportReason.WRONG_ANSWER,
+                "Η Β είναι σωστή",
+                now.minusSeconds(600),
+                10L,
+                "Δίκτυα",
+                42L,
+                "Ερώτηση τεστ;",
+                true,
+                "helper1",
+                "Helper One",
+                UserRole.HELPER,
+                now,
+                "Διορθώθηκε",
+                true
+        );
+        CourseResolvedUpdatesDto dto = new CourseResolvedUpdatesDto(1L, null, now.minusSeconds(86400), java.util.List.of(item));
+        when(reportService.getCourseResolvedUpdates(10L, null)).thenReturn(dto);
+
+        mockMvc.perform(get("/api/v2/reports/courses/10/updates"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.unseenCount").value(1))
+                .andExpect(jsonPath("$.items[0].id").value(reportId.toString()))
+                .andExpect(jsonPath("$.items[0].unread").value(true));
+
+        UUID studentId = UUID.randomUUID();
+        String studentBearer = bearer(studentId, "student_course", UserRole.STUDENT);
+        when(reportService.getCourseResolvedUpdates(10L, studentId)).thenReturn(dto);
+        when(reportService.markCourseUpdatesSeen(10L, studentId)).thenReturn(new CourseFixesSeenDto(now));
+
+        mockMvc.perform(get("/api/v2/reports/courses/10/updates")
+                        .header(HttpHeaders.AUTHORIZATION, studentBearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.unseenCount").value(1));
+
+        mockMvc.perform(post("/api/v2/reports/courses/10/updates/seen")
+                        .header(HttpHeaders.AUTHORIZATION, studentBearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.lastSeenAt").exists());
     }
 
     @Test

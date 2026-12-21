@@ -1,6 +1,8 @@
 package com.dkopsidas.octopus.service.v2;
 
 import com.dkopsidas.octopus.domain.dto.QuestionResponseDto;
+import com.dkopsidas.octopus.domain.dto.v2.CourseFixesSeenDto;
+import com.dkopsidas.octopus.domain.dto.v2.CourseResolvedUpdatesDto;
 import com.dkopsidas.octopus.domain.dto.v2.CreateQuestionReportDto;
 import com.dkopsidas.octopus.domain.dto.v2.CreatedQuestionReportDto;
 import com.dkopsidas.octopus.domain.dto.v2.MyQuestionReportDto;
@@ -18,9 +20,11 @@ import com.dkopsidas.octopus.domain.entity.ReportStatus;
 import com.dkopsidas.octopus.domain.entity.User;
 import com.dkopsidas.octopus.domain.entity.UserRole;
 import com.dkopsidas.octopus.mapper.QuestionMapper;
+import com.dkopsidas.octopus.repository.CourseRepository;
 import com.dkopsidas.octopus.repository.QuestionReportRepository;
 import com.dkopsidas.octopus.repository.QuestionRepository;
 import com.dkopsidas.octopus.repository.QuizAttemptRepository;
+import com.dkopsidas.octopus.repository.UserCourseReportSeenRepository;
 import com.dkopsidas.octopus.repository.UserRepository;
 import com.dkopsidas.octopus.security.audit.AuditEvent;
 import com.dkopsidas.octopus.service.BadgeEvaluationService;
@@ -56,6 +60,8 @@ class QuestionReportServiceTest {
     @Mock private QuestionRepository questionRepository;
     @Mock private QuizAttemptRepository attemptRepository;
     @Mock private UserRepository userRepository;
+    @Mock private CourseRepository courseRepository;
+    @Mock private UserCourseReportSeenRepository seenRepository;
     @Mock private QuestionMapper questionMapper;
     @Mock private BadgeEvaluationService badgeEvaluationService;
     @Mock private ApplicationEventPublisher eventPublisher;
@@ -69,6 +75,8 @@ class QuestionReportServiceTest {
                 questionRepository,
                 attemptRepository,
                 userRepository,
+                courseRepository,
+                seenRepository,
                 questionMapper,
                 badgeEvaluationService,
                 eventPublisher
@@ -439,6 +447,104 @@ class QuestionReportServiceTest {
         Page<PublicResolvedReportDto> pub = service.listPublicResolvedReports(null, p);
         assertEquals(99L, pub.getContent().getFirst().questionId());
         assertEquals("help", pub.getContent().getFirst().resolvedByUsername());
+    }
+
+    @Test
+    void getCourseResolvedUpdates_deduplicatesByQuestionAndComputesUnread() {
+        UUID studentId = UUID.randomUUID();
+        User helper = user(UUID.randomUUID(), "help", UserRole.HELPER);
+        Instant now = Instant.now();
+        Instant lastSeen = now.minusSeconds(3600);
+
+        Question q10 = question(10L, true);
+        Question q20 = question(20L, true);
+
+        QuestionReport r1New = resolvedReport(q10, helper, now.minusSeconds(600), "Νέα διόρθωση");
+        QuestionReport r1Sibling = resolvedReport(q10, helper, now.minusSeconds(600), "Νέα διόρθωση");
+        QuestionReport r2Old = resolvedReport(q20, helper, now.minusSeconds(7200), "Παλιά διόρθωση");
+
+        when(seenRepository.findLastSeenAt(studentId, 100L)).thenReturn(Optional.of(lastSeen));
+        when(reportRepository.findByStatusAndQuestionCourseIdAndResolvedAtAfterOrderByResolvedAtDesc(
+                eq(ReportStatus.RESOLVED), eq(100L), any(Instant.class), any(Pageable.class)))
+                .thenReturn(List.of(r1New, r1Sibling, r2Old));
+        when(questionRepository.findByCourseIdAndLastEditedAtAfterOrderByLastEditedAtDesc(
+                eq(100L), any(Instant.class), any(Pageable.class)))
+                .thenReturn(List.of());
+
+        CourseResolvedUpdatesDto loggedIn = service.getCourseResolvedUpdates(100L, studentId);
+        assertEquals(2, loggedIn.items().size());
+        assertEquals(1L, loggedIn.unseenCount());
+        assertEquals(lastSeen, loggedIn.lastSeenAt());
+        assertTrue(loggedIn.items().get(0).unread());
+        assertEquals(10L, loggedIn.items().get(0).questionId());
+        assertEquals("REPORT", loggedIn.items().get(0).source());
+        assertFalse(loggedIn.items().get(1).unread());
+        assertEquals(20L, loggedIn.items().get(1).questionId());
+
+        // Also verify direct edits merge and a newer direct edit overrides an older report for the same question.
+        Question q30Direct = question(30L, true);
+        q30Direct.setLastEditedAt(now.minusSeconds(120));
+        q30Direct.setLastEditedBy(helper);
+        q30Direct.setLastChangeType("ANSWER_CHANGED");
+        q30Direct.setLastChangeNote("Άλλαξε η σωστή απάντηση.");
+
+        Question q20NewerEdit = question(20L, true);
+        q20NewerEdit.setLastEditedAt(now.minusSeconds(300));
+        q20NewerEdit.setLastEditedBy(helper);
+        q20NewerEdit.setLastChangeType("UPDATED");
+
+        when(questionRepository.findByCourseIdAndLastEditedAtAfterOrderByLastEditedAtDesc(
+                eq(100L), any(Instant.class), any(Pageable.class)))
+                .thenReturn(List.of(q30Direct, q20NewerEdit));
+
+        CourseResolvedUpdatesDto merged = service.getCourseResolvedUpdates(100L, studentId);
+        assertEquals(3, merged.items().size());
+        assertEquals(3L, merged.unseenCount());
+        assertEquals(30L, merged.items().get(0).questionId());
+        assertEquals("DIRECT_EDIT", merged.items().get(0).source());
+        assertEquals("ANSWER_CHANGED", merged.items().get(0).changeType());
+        assertEquals(20L, merged.items().get(1).questionId());
+        assertEquals("DIRECT_EDIT", merged.items().get(1).source());
+        assertEquals(10L, merged.items().get(2).questionId());
+        assertEquals("REPORT", merged.items().get(2).source());
+
+        CourseResolvedUpdatesDto guest = service.getCourseResolvedUpdates(100L, null);
+        assertEquals(3, guest.items().size());
+        assertEquals(3L, guest.unseenCount());
+        assertNull(guest.lastSeenAt());
+    }
+
+    @Test
+    void markCourseUpdatesSeen_upsertsAndThrows404IfCourseMissing() {
+        UUID studentId = UUID.randomUUID();
+        User student = user(studentId, "student1", UserRole.STUDENT);
+        when(userRepository.findById(studentId)).thenReturn(Optional.of(student));
+        when(courseRepository.existsById(999L)).thenReturn(false);
+
+        ResponseStatusException notFound = assertThrows(
+                ResponseStatusException.class,
+                () -> service.markCourseUpdatesSeen(999L, studentId)
+        );
+        assertEquals(HttpStatus.NOT_FOUND, notFound.getStatusCode());
+        verify(seenRepository, never()).upsertLastSeen(any(), any(), any());
+
+        when(courseRepository.existsById(100L)).thenReturn(true);
+        CourseFixesSeenDto res = service.markCourseUpdatesSeen(100L, studentId);
+        assertNotNull(res.lastSeenAt());
+        verify(seenRepository).upsertLastSeen(eq(studentId), eq(100L), any(Instant.class));
+    }
+
+    private static QuestionReport resolvedReport(Question q, User resolver, Instant resolvedAt, String note) {
+        QuestionReport r = new QuestionReport();
+        r.setId(UUID.randomUUID());
+        r.setQuestion(q);
+        r.setReason(ReportReason.WRONG_ANSWER);
+        r.setStatus(ReportStatus.RESOLVED);
+        r.setResolvedBy(resolver);
+        r.setResolvedAt(resolvedAt);
+        r.setResolutionNote(note);
+        r.setCreated(resolvedAt.minusSeconds(300));
+        return r;
     }
 
     private static User user(UUID id, String username, UserRole role) {

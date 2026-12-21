@@ -1,6 +1,8 @@
 // Courses listing page: search + semester filter + Show-More pagination. Route: /courses
 import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useCourses, useCourseProgressList, useMe, useToggleFavoriteCourse, useTogglePassedCourse } from '../hooks/queries'
+import { parseSemestersParam, serializeSemestersParam } from '../lib/courseFilterParams'
 import CourseCard from '../components/course/CourseCard'
 import CourseCardSkeleton from '../components/course/CourseCardSkeleton'
 import CoursesFilterModal from '../components/course/CoursesFilterModal'
@@ -34,7 +36,10 @@ function ChevronDownIcon() {
   )
 }
 
+const VALID_SORT_VALUES = new Set(['default', 'recent', 'oldest', 'name', 'nameDesc', 'semester', 'semesterDesc'])
+
 function Courses() {
+  const [searchParams, setSearchParams] = useSearchParams()
   const { user } = useMe()
   const { data: courses, error, isPending, refetch: refetchCourses } = useCourses(t.errorLoad)
   const { progressMap, isPending: progressPending } = useCourseProgressList()
@@ -48,11 +53,31 @@ function Courses() {
   // background with the ErrorState still on screen — no skeleton flash.
   const loading = (isPending || (user && progressPending)) && !error
 
-  const [query, setQuery] = useState('')
-  const [sortBy, setSortBy] = useState('default') // 'default' | 'recent' | 'oldest' | 'name' | 'nameDesc' | 'semester' | 'semesterDesc'
+  const query = searchParams.get('q') ?? ''
+  const rawSort = searchParams.get('sort') ?? 'default'
+  const sortBy = VALID_SORT_VALUES.has(rawSort) ? rawSort : 'default' // 'default' | 'recent' | 'oldest' | 'name' | 'nameDesc' | 'semester' | 'semesterDesc'
+  const semestersParam = searchParams.get('semesters') ?? ''
 
-  // Applied filters
-  const [semesters, setSemesters] = useState([])   // empty = all
+  // Applied filters (URL-backed so navigating into a course and back preserves them)
+  const semesters = useMemo(() => parseSemestersParam(semestersParam), [semestersParam])
+
+  function updateSearchParams(patch) {
+    const next = new URLSearchParams(searchParams)
+    if (patch.query !== undefined) {
+      if (patch.query) next.set('q', patch.query)
+      else next.delete('q')
+    }
+    if (patch.sortBy !== undefined) {
+      if (patch.sortBy && patch.sortBy !== 'default') next.set('sort', patch.sortBy)
+      else next.delete('sort')
+    }
+    if (patch.semesters !== undefined) {
+      const encoded = serializeSemestersParam(patch.semesters)
+      if (encoded) next.set('semesters', encoded)
+      else next.delete('semesters')
+    }
+    setSearchParams(next, { replace: true })
+  }
 
   // Draft filters (modal state)
   const [filterOpen, setFilterOpen] = useState(false)
@@ -161,7 +186,7 @@ function Courses() {
     setFilterOpen(true)
   }
   function applyFilters() {
-    setSemesters(draftSemesters)
+    updateSearchParams({ semesters: draftSemesters })
     setFilterOpen(false)
   }
   function resetDraft() {
@@ -184,7 +209,7 @@ function Courses() {
           <input
             type="text"
             value={query}
-            onChange={e => setQuery(e.target.value)}
+            onChange={e => updateSearchParams({ query: e.target.value })}
             placeholder={t.searchPlaceholder}
             className="w-full pl-10 pr-4 py-2 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500"
           />
@@ -207,7 +232,7 @@ function Courses() {
         <div className="relative flex-1 sm:flex-none">
           <select
             value={sortBy}
-            onChange={(e) => setSortBy(e.target.value)}
+            onChange={(e) => updateSearchParams({ sortBy: e.target.value })}
             className="w-full sm:w-auto h-full appearance-none pl-3 sm:pl-4 pr-8 sm:pr-9 py-2 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-medium hover:border-brand-400 dark:hover:border-brand-600 hover:text-brand-700 dark:hover:text-brand-300 focus:outline-none focus:ring-2 focus:ring-brand-500 cursor-pointer transition-colors"
             aria-label="Ταξινόμηση μαθημάτων"
           >
